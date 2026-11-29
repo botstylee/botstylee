@@ -1,34 +1,38 @@
-process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '0';
+process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '0'
 process.on('uncaughtException', console.error)
 
-import './config.js';
-import Connection from './lib/connection.js';
-import Helper from './lib/helper.js';
-import db, {
-	loadDatabase
-} from './lib/database.js';
-import clearTmp from './lib/clearTmp.js';
-import {
-	spawn
-} from 'child_process';
-import {
-	protoType,
-	serialize
-} from './lib/simple.js';
+import './config.js'
+import Helper from './lib/helper.js'
+import db, { loadDatabase } from './lib/database.js'
+import clearTmp from './lib/clearTmp.js'
+import { spawn } from 'child_process'
+import { protoType, serialize } from './lib/simple.js'
 import {
 	plugins,
 	loadPluginFiles,
 	reload,
 	pluginFolder,
 	pluginFilter
-} from './lib/plugins.js';
-import storeSystem from './lib/store.js'; // ✅ import store
-import axios from 'axios';
-import fetch from 'node-fetch';
-import former from 'form-data';
-import fs from 'fs';
-import cron from 'node-cron';
-import toMs from 'ms';
+} from './lib/plugins.js'
+import storeSystem from './lib/store.js'
+import axios from 'axios'
+import fetch from 'node-fetch'
+import former from 'form-data'
+import fs from 'fs'
+import cron from 'node-cron'
+import toMs from 'ms'
+
+// === Global fallback (aman kalau config.js belum set) ===
+if (!global.opts) global.opts = Helper.opts || {}
+if (!global.prefix) global.prefix = Helper.prefix
+if (!global.owner) global.owner = []
+if (!global.mods) global.mods = []
+if (!global.prems) global.prems = []
+if (!global.nomorown) global.nomorown = (global.owner[0] && global.owner[0][0]) || ''
+if (!global.ram_usage) global.ram_usage = 1024 * 1024 * 1024 // 1GB, sesuaikan
+
+// ✅ Set global.store SEBELUM import connection.js
+if (!global.store) global.store = storeSystem.makeInMemoryStore()
 
 global.former = former
 global.fetch = fetch
@@ -51,7 +55,9 @@ Object.assign(global, {
 	}
 })
 
-// global.opts['db'] = process.env['db']
+// ✅ Dynamic import connection.js — setelah global.store, global.opts, dll. siap
+const { default: Connection } = await import('./lib/connection.js')
+
 /** @type {import('./lib/connection.js').Socket} */
 global.conn = Object.defineProperty(Connection, 'conn', {
 	value: await Connection.conn,
@@ -60,93 +66,101 @@ global.conn = Object.defineProperty(Connection, 'conn', {
 	writable: true
 }).conn
 
-// ✅ Buat store manual dan simpan ke global.
-// (Binding store ke event socket dilakukan di lib/connection.js setelah socket dibuat)
-global.store = storeSystem.makeInMemoryStore()
-
+// load plugins (setelah conn siap, logger aman)
 loadPluginFiles(pluginFolder, pluginFilter, {
-		logger: global.conn?.logger || console,   // ✅ aman jika logger belum siap
-		recursiveRead: true
-	}).then(_ => console.log(Object.keys(plugins)))
+	logger: global.conn?.logger || console,
+	recursiveRead: true
+}).then(_ => console.log(Object.keys(plugins)))
 	.catch(console.error)
 
-// load plugins
 if (db.data == null) {
 	await loadDatabase()
 }
 
 async function expired() {
 	return new Promise(async (resolve, reject) => {
-		var user = Object.keys(db.data.users)
-		var chat = Object.keys(db.data.chats)
-		for (var jid of user) {
-			var users = db.data.users[jid]
-			if (users.banned) {
-				if (Date.now() >= users.banexpired && users.banexpired !== 0) {
-					users.banned = false
-					users.banexpired = 0
+		try {
+			var user = Object.keys(db.data.users)
+			for (var jid of user) {
+				var users = db.data.users[jid]
+				if (users.banned) {
+					if (Date.now() >= users.banexpired && users.banexpired !== 0) {
+						users.banned = false
+						users.banexpired = 0
+					}
+				}
+				if (users.premium) {
+					if (Date.now() >= users.expired) {
+						var ownerNumber = typeof nomorown !== 'undefined' ? nomorown : (global.nomorown || '')
+						// ✅ Guard global.conn + reply
+						global.conn?.reply?.(jid,
+							'hai\nmasa premium kamu sekarang sudah habis.\njika ingin memperpanjang lagi silahkan chat owner.\nterima kasih telah menggunakan bot :)\n' +
+							`owner: @${ownerNumber}`,
+							null,
+							{ mentions: ownerNumber ? [ownerNumber + '@s.whatsapp.net'] : [] }
+						)
+						users.premium = false
+						users.expired = 0
+						users.tokenpremium = 0
+						users.tokenfree = 0
+						console.log(`masa premium ${jid} sudah habis`)
+					}
 				}
 			}
-			if (users.premium) {
-				if (Date.now() >= users.expired) {
-					// ✅ nomorown fallback — cegah ReferenceError
-					var ownerNumber = typeof nomorown !== 'undefined' ? nomorown : (global.nomorown || '')
-					global.conn.reply(jid, 'hai\nmasa premium kamu sekarang sudah habis.\njika ingin memperpanjang lagi silahkan chat owner.\nterima kasih telah menggunakan bot :)\n' + `owner: @${ownerNumber}`, null, {
-						mentions: ownerNumber ? [ownerNumber + '@s.whatsapp.net'] : []
-					})
-					users.premium = false
-					users.expired = 0
-					users.tokenpremium = 0
-					users.tokenfree = 0
-					// ✅ name tidak terdefinisi → ganti jid
-					resolve(console.log(`masa premium ${jid} sudah habis`))
-				}
-			}
+		} catch (e) {
+			console.error('[expired]', e)
 		}
+		resolve()
 	})
 }
 
 async function petproduction() {
-	return new Promise(async (resolve, reject) => {
-		var user = Object.keys(db.data.users)
-		for (var jid of user) {
-			var users = db.data.users[jid]
-			if (!users.pet) users.pet = [{
-				petname: 'ayam',
-				level: 0,
-				production: 0,
-				hasproduction: 0,
-				active: false
-			}, {
-				petname: 'kucing',
-				level: 0,
-				production: 0,
-				hasproduction: 0,
-				active: false
-			}, {
-				petname: 'kambing',
-				level: 0,
-				production: 0,
-				hasproduction: 0,
-				active: false
-			}, {
-				petname: 'sapi',
-				level: 0,
-				production: 0,
-				hasproduction: 0,
-				active: false
-			}, {
-				petname: 'kuda',
-				level: 0,
-				production: 0,
-				hasproduction: 0,
-				active: false
-			}]
-			if (users.pet.find(v => v.active == true)) {
-				users.mp += users.pet.find(v => v.active == true).production
-				users.pet.find(v => v.active == true).hasproduction += users.pet.find(v => v.active == true).production
+	return new Promise(async (resolve) => {
+		try {
+			var user = Object.keys(db.data.users)
+			for (var jid of user) {
+				var users = db.data.users[jid]
+				if (!users.pet) users.pet = [{
+					petname: 'ayam',
+					level: 0,
+					production: 0,
+					hasproduction: 0,
+					active: false
+				}, {
+					petname: 'kucing',
+					level: 0,
+					production: 0,
+					hasproduction: 0,
+					active: false
+				}, {
+					petname: 'kambing',
+					level: 0,
+					production: 0,
+					hasproduction: 0,
+					active: false
+				}, {
+					petname: 'sapi',
+					level: 0,
+					production: 0,
+					hasproduction: 0,
+					active: false
+				}, {
+					petname: 'kuda',
+					level: 0,
+					production: 0,
+					hasproduction: 0,
+					active: false
+				}]
+				var activePet = users.pet.find(v => v.active == true)
+				if (activePet) {
+					users.mp = (users.mp || 0) + activePet.production
+					activePet.hasproduction += activePet.production
+				}
 			}
+		} catch (e) {
+			console.error('[petproduction]', e)
 		}
+		resolve()
 	})
 }
 
@@ -158,37 +172,47 @@ cron.schedule('0 0 */12 * * *', () => {
 	console.log('Add Limit')
 }, {
 	scheduled: true,
-	timezone: "Asia/Jakarta"
-});
+	timezone: 'Asia/Jakarta'
+})
 
 cron.schedule('0 */2 * * * *', async () => {
 	await expired()
 }, {
 	scheduled: true,
-	timezone: "Asia/Jakarta"
-});
+	timezone: 'Asia/Jakarta'
+})
 
-// Auto restart if ram usage has reached the limit, if you want to use enter the ram size in bytes
+// ✅ Cron pet production (opsional — hapus kalau tidak dipakai)
+cron.schedule('0 */6 * * *', async () => {
+	await petproduction()
+}, {
+	scheduled: true,
+	timezone: 'Asia/Jakarta'
+})
+
+// Auto restart if ram usage has reached the limit
 var ramCheck = setInterval(() => {
 	var ramUsage = process.memoryUsage().rss
 	if (ramUsage >= global.ram_usage) {
 		clearInterval(ramCheck)
-		process.send('reset')
+		try { process.send('reset') } catch {}
 	}
-}, 60 * 1000) // Checking every 1 minutes
+}, 60 * 1000)
 
-if (!opts['test']) {
+if (!global.opts['test']) {
 	setInterval(async () => {
 		await Promise.allSettled([
 			db.data ? db.write() : Promise.reject('db.data is null'),
-			(opts['autocleartmp'] || opts['cleartmp']) ? clearTmp() : Promise.resolve()
+			(global.opts['autocleartmp'] || global.opts['cleartmp']) ? clearTmp() : Promise.resolve()
 		])
-		// ✅ Store tetap dipakai — pakai global.store yang sudah dibuat
-		global.store.writeToFile(Connection.storeFile || './store.json')
+		// ✅ Guard store.writeToFile
+		if (global.store && typeof global.store.writeToFile === 'function') {
+			global.store.writeToFile(Connection.storeFile || './store.json')
+		}
 	}, 60 * 1000)
 }
 
-if (opts['server'])(await import('./server.js')).default(global.conn, PORT)
+if (global.opts['server']) (await import('./server.js')).default(global.conn, PORT)
 
 // Quick Test
 async function _quickTest() {
@@ -223,12 +247,11 @@ async function _quickTest() {
 		gm,
 		find
 	}
-	// require('./lib/sticker').support = s
 	Object.freeze(global.support)
 
-	if (!s.ffmpeg)(global.conn?.logger || console).warn('Please install ffmpeg for sending videos (pkg install ffmpeg)')
-	if (s.ffmpeg && !s.ffmpegWebp)(global.conn?.logger || console).warn('Stickers may not animated without libwebp on ffmpeg (--enable-libwebp while compiling ffmpeg)')
-	if (!s.convert && !s.magick && !s.gm)(global.conn?.logger || console).warn('Stickers may not work without imagemagick if libwebp on ffmpeg doesnt isntalled (pkg install imagemagick)')
+	if (!s.ffmpeg) (global.conn?.logger || console).warn('Please install ffmpeg for sending videos (pkg install ffmpeg)')
+	if (s.ffmpeg && !s.ffmpegWebp) (global.conn?.logger || console).warn('Stickers may not animated without libwebp on ffmpeg (--enable-libwebp while compiling ffmpeg)')
+	if (!s.convert && !s.magick && !s.gm) (global.conn?.logger || console).warn('Stickers may not work without imagemagick if libwebp on ffmpeg doesnt installed (pkg install imagemagick)')
 }
 
 setInterval(async () => {
