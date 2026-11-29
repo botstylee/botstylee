@@ -30,12 +30,13 @@ import { createRequire } from 'module'
 const _require = createRequire(import.meta.url)
 const { proto } = _require('@whiskeysockets/baileys')
 
-var {
+import {
 	getContentType,
 	WAMessageStubType
-} = (await import('@whiskeysockets/baileys')).default || (await import('@whiskeysockets/baileys'))
+} from '@whiskeysockets/baileys'
 
 var isNumber = x => typeof x === 'number' && !isNaN(x)
+const opts = global.opts || Helper.opts || {}
 var log = (...args) => {
 	if (global.log) global.log(...args)
 	else console.log(...args)
@@ -1168,7 +1169,7 @@ export async function participantsUpdate({
 		case 'add':
 		case 'remove':
 			if (chat.welcome) {
-				var groupMetadata = await global.store.fetchGroupMetadata(id, this.groupMetadata)
+				var groupMetadata = await (global.store?.fetchGroupMetadata?.(id, this.groupMetadata) || Promise.resolve({}))
 				for (var user of participants) {
 					var pp = './src/avatar_contact.png'
 					try {
