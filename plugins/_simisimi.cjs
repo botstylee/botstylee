@@ -1,176 +1,60 @@
+// plugins/_simisimi.cjs
+// Fitur: Auto-responder AI (Private & Grup) pakai OmegaTech Dola
+// - Private: auto-reply tanpa enable
+// - Grup: harus enable via .enable simi (admin)
+
 var handler = m => m
+handler.all = async function (m) {
+    // 1. Abaikan pesan dari bot, pesan tanpa teks, atau pesan dari diri sendiri
+    if (m.isBaileys || !m.message || m.fromMe || !m.text) return
 
-handler.before = async function (m, {
-    conn,
-    groupMetadata,
-    isBotAdmin,
-    isAdmin
-}) {
-    // Abaikan jika bukan grup, atau pesan dari bot sendiri
-    if (!m.isGroup) return !0
-    if (m.fromMe) return !0
-    if (m.isBaileys) return !0
+    // 2. Abaikan command (sesuaikan prefix dengan bot kamu)
+    var prefix = /^[.!#/]/
+    if (prefix.test(m.text)) return
 
-    // Cek apakah fitur aktif di grup ini
-    if (!db.data.chats[m.chat]?.antiSwGrup) return !0
+    // 3. Ambil data chat & user (dengan fallback)
+    var chat = db.data.chats[m.chat] || {}
+    var user = db.data.users[m.sender] || {}
 
-    // ============================================================
-    // DETEKSI SW GRUP (diperluas)
-    // ============================================================
-    var isSwGrup = false
-    var detectReason = ''
+    // 4. Cek status aktif
+    //    - Private chat: selalu aktif (default ON)
+    //    - Grup: harus di-enable dulu (chat.simi === true)
+    var isPrivate = !m.isGroup
+    var isGroupEnabled = m.isGroup && chat.simi === true
 
-    // 1. Cek langsung dari message
-    if (m.message?.groupStatusMessageV2) {
-        isSwGrup = true
-        detectReason = 'groupStatusMessageV2'
-    }
-    if (m.message?.groupStatusMessage) {
-        isSwGrup = true
-        detectReason = 'groupStatusMessage'
-    }
+    // Jika bukan private dan bukan grup yang di-enable, jangan balas
+    if (!isPrivate && !isGroupEnabled) return
 
-    // 2. Cek dari mtype
-    if (m.mtype === 'groupStatusMessageV2') {
-        isSwGrup = true
-        detectReason = 'mtype:groupStatusMessageV2'
-    }
-    if (m.mtype === 'groupStatusMessage') {
-        isSwGrup = true
-        detectReason = 'mtype:groupStatusMessage'
-    }
+    // 5. Cek banned
+    if (chat.isBanned || user.banned) return
 
-    // 3. Cek dari senderKeyDistributionMessage (SW Grup sering dibungkus ini)
-    if (m.message?.senderKeyDistributionMessage?.groupId) {
-        isSwGrup = true
-        detectReason = 'senderKeyDistributionMessage'
-    }
-
-    // 4. Cek dari mtype yang mengandung "groupStatus"
-    if (m.mtype && /groupStatus/i.test(m.mtype)) {
-        isSwGrup = true
-        detectReason = 'mtype:regex-groupStatus'
-    }
-
-    if (!isSwGrup) return !0
-
-    // ============================================================
-    // LOG DEBUG (untuk memastikan key valid)
-    // ============================================================
-    console.log('[antiswgrup] Terdeteksi:', detectReason)
-    console.log('[antiswgrup] mtype:', m.mtype)
-    console.log('[antiswgrup] key:', JSON.stringify(m.key, null, 2))
-    console.log('[antiswgrup] sender:', m.sender)
-    console.log('[antiswgrup] isBotAdmin:', isBotAdmin)
-    console.log('[antiswgrup] isAdmin (pengirim):', isAdmin)
-
-    var sender = m.sender || m.participant
-    var senderName = m.pushName || m.name || 'Kak'
-    var groupName = groupMetadata?.subject || 'grup ini'
-
-    // ============================================================
-    // STRATEGI 1: Hapus dengan key yang dinormalisasi
-    // ============================================================
-    var deleted = false
+    // 6. Proses AI via OmegaTech Dola
     try {
-        var keyToDelete = {
-            remoteJid: m.chat,
-            fromMe: false,
-            id: m.key.id,
-            participant: sender
+        var axios = require('axios')
+
+        // Panggil endpoint Dola
+        // Dokumentasi: action=chat, prompt, chatId (untuk memory)
+        var res = await axios.get('https://api.omegatech.app/api/ai/Dola', {
+            params: {
+                action: 'chat',
+                prompt: m.text,
+                chatId: m.chat // pakai JID chat sebagai memory ID
+            },
+            timeout: 30000
+        })
+
+        // Cek respons (struktur OmegaTech bisa beda-beda, sesuaikan)
+        var reply = res.data?.result || res.data?.message || res.data?.response
+
+        if (reply && typeof reply === 'string') {
+            await m.reply(reply)
+        } else {
+            console.error('[simisimi] Respons OmegaTech tidak valid:', res.data)
         }
-        await conn.sendMessage(m.chat, { delete: keyToDelete })
-        deleted = true
-        console.log('[antiswgrup] ✅ Strategi 1 berhasil (delete dengan participant)')
     } catch (e) {
-        console.error('[antiswgrup] ❌ Strategi 1 gagal:', e.message)
+        console.error('[simisimi] Error:', e.message)
+        // Jangan kirim error ke chat, biar nggak spam
     }
-
-    // ============================================================
-    // STRATEGI 2: Hapus dengan m.key langsung (jika strategi 1 gagal)
-    // ============================================================
-    if (!deleted) {
-        try {
-            await conn.sendMessage(m.chat, { delete: m.key })
-            deleted = true
-            console.log('[antiswgrup] ✅ Strategi 2 berhasil (delete m.key)')
-        } catch (e) {
-            console.error('[antiswgrup] ❌ Strategi 2 gagal:', e.message)
-        }
-    }
-
-    // ============================================================
-    // STRATEGI 3: Coba relayMessage protocolMessage REVOKE
-    // ============================================================
-    if (!deleted) {
-        try {
-            await conn.relayMessage(m.chat, {
-                protocolMessage: {
-                    key: {
-                        remoteJid: m.chat,
-                        fromMe: false,
-                        id: m.key.id,
-                        participant: sender
-                    },
-                    type: 0 // REVOKE
-                }
-            }, {})
-            deleted = true
-            console.log('[antiswgrup] ✅ Strategi 3 berhasil (relayMessage REVOKE)')
-        } catch (e) {
-            console.error('[antiswgrup] ❌ Strategi 3 gagal:', e.message)
-        }
-    }
-
-    // ============================================================
-    // STRATEGI 4: KICK PENGIRIM (fallback jika hapus gagal)
-    // ============================================================
-    var kicked = false
-    if (!deleted && isBotAdmin && !isAdmin && sender) {
-        try {
-            await conn.groupParticipantsUpdate(m.chat, [sender], 'remove')
-            kicked = true
-            console.log('[antiswgrup] ✅ Pengirim berhasil di-kick')
-        } catch (e) {
-            console.error('[antiswgrup] ❌ Gagal kick:', e.message)
-        }
-    }
-
-    // ============================================================
-    // KIRIM PERINGATAN KE GRUP
-    // ============================================================
-    var statusMsg = deleted
-        ? '✅ SW Grup berhasil dihapus otomatis.'
-        : kicked
-            ? '⚠️ SW Grup tidak bisa dihapus, tapi pengirim telah dikeluarkan dari grup.'
-            : '❌ SW Grup terdeteksi, tapi gagal dihapus dan pengirim tidak bisa di-kick (pastikan bot admin & pengirim bukan admin).'
-
-    var warning = `
-⚠️ *STORY GRUP TERDETEKSI* ⚠️
-
-Hai *${senderName}* 👋
-Kamu mengirim Story Grup (SW Grup) di *${groupName}*.
-
-${statusMsg}
-
-📌 *Kenapa SW Grup dilarang?*
-- Mengganggu kenyamanan anggota
-- Memenuhi chat grup
-- Bisa disalahgunakan untuk spam
-
-🚫 *Mohon jangan mengirim SW Grup lagi.*
-✅ Kalau mau story, gunakan *Status WhatsApp pribadi* saja.
-
-Terima kasih atas pengertiannya 🙏
-`.trim()
-
-    try {
-        await conn.reply(m.chat, warning, m)
-    } catch (e) {
-        console.error('[antiswgrup] Gagal kirim peringatan:', e.message)
-    }
-
-    return !0
 }
 
 module.exports = handler
