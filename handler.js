@@ -766,17 +766,11 @@ export async function handler(chatUpdate) {
         antiMetaAI: false,
     }
 			var settings = db.data.settings[this.user.jid]
-                if (typeof settings !== 'object' || settings === null) settings = db.data.settings[this.user.jid] = {}
-                if (!('self' in settings)) settings.self = false
-                if (!('autoread' in settings)) settings.autoread = false
-                if (!('restrict' in settings)) settings.restrict = false
-                if (!('pconly' in settings)) settings.pconly = false
-			} else db.data.settings[this.user.jid] = {
-				self: false,
-				autoread: false,
-				restrict: false,
-				pconly: false
-			}
+if (typeof settings !== 'object' || settings === null) settings = db.data.settings[this.user.jid] = {}
+if (!('self' in settings)) settings.self = false
+if (!('autoread' in settings)) settings.autoread = false
+if (!('restrict' in settings)) settings.restrict = false
+if (!('pconly' in settings)) settings.pconly = false
 		} catch (e) {
 			console.error({
 				db: e
@@ -818,7 +812,8 @@ export async function handler(chatUpdate) {
 		var usedPrefix
 		var _user = db.data?.users?.[m.sender]
 
-		var groupMetadata = (m.isGroup ? await global.store.fetchGroupMetadata(m.chat, this.groupMetadata) : {}) || {}
+		var groupMetadata = (m.isGroup
+	? await (global.store?.fetchGroupMetadata?.(m.chat, this.groupMetadata) || Promise.resolve({})): {}) || {}
 		var participants = (m.isGroup ? groupMetadata.participants : []) || []
 		var user = (m.isGroup ? participants.find(u => this.decodeJid(u.id) === m.sender) : {}) || {} // User Data
 		var bot = (m.isGroup ? participants.find(u => this.decodeJid(u.id) == this.user.jid) : {}) || {} // Your Data
