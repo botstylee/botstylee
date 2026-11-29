@@ -1058,18 +1058,18 @@ export async function handler(chatUpdate) {
 					// Error occured
 					m.error = e
 					console.error(e)
-					if (e) {
-						var text = format(e)
-						for (var key of Object.values(global.APIKeys || {}))
-							text = text.replace(new RegExp(key, 'g'), '#HIDDEN#')
-						        if (e.name)
-							for (var [jid] of (global.owner || []).filter(([number, _, isDeveloper]) => isDeveloper && number)) {
-								var data = (await this.onWhatsApp(jid).catch(() => [{}]))[0] || {}
-								if (data.exists)
-									m.reply(`*Plugin:* ${m.plugin}\n*Sender:* ${m.sender}\n*Chat:* ${m.chat}\n*Command:* ${usedPrefix}${command} ${args.join(' ')}\n\n\`\`\`${text}\`\`\``.trim(), data.jid)
-							}
-						m.reply(text)
-					}
+                         if (e) {
+	                  var text = format(e)
+	                  for (var key of Object.values(global.APIKeys || {}))
+		                text = text.replace(new RegExp(key, 'g'), '#HIDDEN#')
+	                if (e.message)
+		                for (var [jid] of (global.owner || []).filter(([number, _, isDeveloper]) => isDeveloper && number)) {
+			            var data = (await this.onWhatsApp(jid).catch(() => [{}]))[0] || {}
+			            if (data.exists)
+				        m.reply(`*Plugin:* ${m.plugin}\n*Sender:* ${m.sender}\n*Chat:* ${m.chat}\n*Command:* ${usedPrefix}${command} ${args.join(' ')}\n\n\`\`\`${text}\`\`\``.trim(), data.jid)
+		              }
+	                      m.reply(text)
+                    }
 				} finally {
 					// m.reply(util.format(_user))
 					if (typeof plugin.after === 'function') {
