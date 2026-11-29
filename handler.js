@@ -766,12 +766,11 @@ export async function handler(chatUpdate) {
         antiMetaAI: false,
     }
 			var settings = db.data.settings[this.user.jid]
-			if (typeof settings !== 'object') db.data.settings[this.user.jid] = {}
-			if (settings) {
-				if (!('self' in settings)) settings.self = false
-				if (!('autoread' in settings)) settings.autoread = false
-				if (!('restrict' in settings)) settings.restrict = false
-				if (!('pconly' in settings)) settings.pconly = false
+                if (typeof settings !== 'object' || settings === null) settings = db.data.settings[this.user.jid] = {}
+                if (!('self' in settings)) settings.self = false
+                if (!('autoread' in settings)) settings.autoread = false
+                if (!('restrict' in settings)) settings.restrict = false
+                if (!('pconly' in settings)) settings.pconly = false
 			} else db.data.settings[this.user.jid] = {
 				self: false,
 				autoread: false,
@@ -1096,10 +1095,9 @@ export async function handler(chatUpdate) {
 		var user, stats = db.data.stats
 		if (m) {
 			if (m.sender && (user = db.data.users[m.sender])) {
-				user.exp += m.exp
-				user.limit -= m.limit * 1
-			}
-
+	             if (isNumber(m.exp)) user.exp += m.exp
+	             if (isNumber(m.limit)) user.limit -= m.limit
+                }
 			var stat
 			if (m.plugin) {
 				var now = +new Date
@@ -1134,7 +1132,6 @@ export async function handler(chatUpdate) {
 } catch (e) {
     console.log('Error di printMessage:', e)
 }
-		await this.readMessages([m.key])
 		if (opts['autoread'])
 			await this.readMessages([m.key])
 
