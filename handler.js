@@ -1288,5 +1288,9 @@ var file = Helper.__filename(
 watchFile(file, async () => {
 	unwatchFile(file)
 	console.log(chalk.redBright("Update 'handler.js'"))
-	if (Connection.reload) console.log(await Connection.reload(await Connection.conn))
+	try {
+		if (Connection.reload) console.log(await Connection.reload(await Connection.conn))
+	} catch (e) {
+		console.error('[handler] reload gagal:', e)
+	}
 })
