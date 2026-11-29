@@ -1242,7 +1242,7 @@ export async function deleteUpdate(message) {
 		var tasks = await Promise.allSettled(message.keys.map(async (key) => {
 			if (key.fromMe || key.remoteJid == "status@broadcast") return
 			var msg = this.loadMessage(key.remoteJid, key.id) || this.loadMessage(key.id)
-			if (!msg || !msg.message) return
+            if (!msg || !msg.message) return
 			var chat = db.data.chats[key.remoteJid]
 			if (!chat || !chat.delete) return
 
