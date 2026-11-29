@@ -1174,9 +1174,15 @@ export async function participantsUpdate({
 					} catch (e) {} finally {
 						text = (action === 'add' ? (chat.sWelcome || this.welcome || Connection.conn?.welcome || 'Welcome, @user!').replace('@subject', await this.getName(id)).replace('@desc', groupMetadata.desc?.toString() || 'unknow') :
 							(chat.sBye || this.bye || Connection.conn?.bye || 'Bye, @user!')).replace('@user', '@' + user.split('@')[0])
-						this.sendFile(id, pp, 'pp.jpg', text, null, false, {
-							mentions: [user]
-						})
+
+						// ✅ Bungkus sendFile dengan try/catch agar tidak unhandled rejection
+						try {
+							this.sendFile(id, pp, 'pp.jpg', text, null, false, {
+								mentions: [user]
+							})
+						} catch (e) {
+							console.error('[participantsUpdate] sendFile gagal:', e.message)
+						}
 					}
 				}
 			}
