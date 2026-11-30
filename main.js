@@ -32,6 +32,7 @@ if (!global.nomorown) global.nomorown = (global.owner[0] && global.owner[0][0]) 
 if (!global.ram_usage) global.ram_usage = 1024 * 1024 * 1024 // 1GB, sesuaikan
 
 // ✅ Set global.store SEBELUM import connection.js
+// ✅ store.js adalah implementasi kustom, bukan dari Baileys (yang sudah menghapus makeInMemoryStore)
 if (!global.store) global.store = storeSystem.makeInMemoryStore()
 
 global.former = former
@@ -58,13 +59,15 @@ Object.assign(global, {
 // ✅ Dynamic import connection.js — setelah global.store, global.opts, dll. siap
 const { default: Connection } = await import('./lib/connection.js')
 
-/** @type {import('./lib/connection.js').Socket} */
-global.conn = Object.defineProperty(Connection, 'conn', {
-	value: await Connection.conn,
-	enumerable: true,
-	configurable: true,
-	writable: true
-}).conn
+// ✅ FIX: Jangan bungkus dengan Object.defineProperty. Cukup tunggu promise-nya
+// dan assign langsung ke global.conn. Ini menghindari global.conn menjadi
+// undefined jika Connection.conn resolve ke undefined (mis. error koneksi).
+const connInstance = await Connection.conn
+if (connInstance) {
+	global.conn = connInstance
+} else {
+	console.warn('[main] Connection.conn resolved to undefined, bot might not be ready')
+}
 
 // load plugins (setelah conn siap, logger aman)
 loadPluginFiles(pluginFolder, pluginFilter, {
