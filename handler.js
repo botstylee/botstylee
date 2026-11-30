@@ -836,7 +836,7 @@ var isPrems = isROwner || premLids.includes(senderLid) || db.data.users[senderLi
 
 		var groupMetadata = (m.isGroup ? await (global.store?.fetchGroupMetadata?.(m.chat, this.groupMetadata) || Promise.resolve({})): {}) || {}
 		var participants = (m.isGroup ? groupMetadata.participants : []) || []
-		var user = (m.isGroup ? participants.find(u => {if (u.id === senderLid) return true if (u.id && u.id.endsWith('@s.whatsapp.net') && u.participantAlt === senderLid) return true if (u.participantAlt && u.participantAlt === senderLid) return true return false}) : {}) || {} // User Data
+		var user = (m.isGroup ? participants.find(u => {if (u.id === senderLid) return true; if (u.id && u.id.endsWith('@s.whatsapp.net') && u.participantAlt === senderLid) return true; if (u.participantAlt && u.participantAlt === senderLid) return true; return false;}) : {}) || {} // User Data
 		var bot = (m.isGroup ? participants.find(u => this.decodeJid(u.id) == this.user.jid) : {}) || {} // Your Data
 		var isRAdmin = user?.admin == 'superadmin' || false
 		var isAdmin = isRAdmin || user?.admin == 'admin' || false // Is User Admin?
