@@ -39,11 +39,16 @@ handler.all = async function (m) {
         if (now - last < COOLDOWN_MS) return
         lastReply.set(m.chat, now)
 
-        var axios = global.axios || require('axios')
+        // ✅ Perbaikan: langsung pakai global.axios (sudah di-set di main.js)
+        var axios = global.axios
+        if (!axios) {
+            console.error('[simisimi] global.axios tidak tersedia')
+            return
+        }
 
         var params = {
             action: 'chat',
-            text: m.text.trim()   // ✅ pakai "text", bukan "prompt"
+            text: m.text.trim()
         }
 
         var chatId = chatMemory.get(m.chat)
