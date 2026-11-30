@@ -820,7 +820,7 @@ export async function handler(chatUpdate) {
 		var groupMetadata = (m.isGroup
 	? await (global.store?.fetchGroupMetadata?.(m.chat, this.groupMetadata) || Promise.resolve({})): {}) || {}
 		var participants = (m.isGroup ? groupMetadata.participants : []) || []
-		var user = (m.isGroup ? participants.find(u => this.decodeJid(u.id) === m.sender) : {}) || {} // User Data
+		var user = (m.isGroup ? participants.find(u => {var uId = this.decodeJid(u.id);return uId === senderLid || uId === m.sender || uId?.split('@')[0] === senderLid?.split('@')[0];}) : {}) || {} // User Data
 		var bot = (m.isGroup ? participants.find(u => this.decodeJid(u.id) == this.user.jid) : {}) || {} // Your Data
 		var isRAdmin = user?.admin == 'superadmin' || false
 		var isAdmin = isRAdmin || user?.admin == 'admin' || false // Is User Admin?
