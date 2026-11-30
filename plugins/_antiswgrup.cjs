@@ -15,11 +15,6 @@ handler.before = async function (m, { conn, groupMetadata }) {
         // Panggil fungsi deteksi
         var isSwGrup = detectSwGrup(m)
 
-        // LOG UNTUK DEBUG (Cek di terminal, kalau SW Grup tidak terdeteksi, log ini akan muncul)
-        if (m.message && (m.message.protocolMessage || m.message.groupStatusMessageV2 || m.mtype === 'protocolMessage' || m.mtype === 'groupStatusMessageV2')) {
-            console.log('[antiswgrup-debug] Tipe pesan:', m.mtype, '| Keys:', Object.keys(m.message))
-        }
-
         if (!isSwGrup) return true
 
         console.log('[antiswgrup] SW Grup terdeteksi dari', m.sender, '| mtype:', m.mtype)
@@ -29,8 +24,18 @@ handler.before = async function (m, { conn, groupMetadata }) {
             try { meta = await conn.groupMetadata(m.chat) } catch { meta = null }
         }
 
-        var botJid = normalizeJid(conn.user?.id || conn.user?.jid || '')
-        var botParticipant = meta?.participants?.find(p => normalizeJid(p.id) === botJid)
+        // ✅ Perbaikan: gunakan participantAlt untuk mencocokkan bot di metadata
+        var botId = conn.user?.id || conn.user?.jid || ''
+        var botParticipant = meta?.participants?.find(p => {
+            // Cocokkan langsung jika id sama
+            if (p.id === botId) return true
+            // Jika id adalah LID dan participantAlt adalah PN (atau sebaliknya)
+            if (p.participantAlt && p.participantAlt === botId) return true
+            // Fallback: cocokkan bagian numerik saja (kurang ideal, tapi berguna sebagai cadangan)
+            var botNum = String(botId).split('@')[0].split(':')[0]
+            var pNum = String(p.id).split('@')[0].split(':')[0]
+            return botNum === pNum
+        })
         var isBotAdmin = !!(botParticipant && (botParticipant.admin === 'admin' || botParticipant.admin === 'superadmin'))
 
         if (!isBotAdmin) {
@@ -38,9 +43,22 @@ handler.before = async function (m, { conn, groupMetadata }) {
             return true
         }
 
-        var senderNumber = normalizeNumber(m.sender)
-        var ownerNumbers = (global.owner || []).map(([num]) => normalizeNumber(num))
-        var isOwner = ownerNumbers.includes(senderNumber) || m.fromMe
+        // ✅ Perbaikan: cek owner menggunakan LID mapping yang lebih andal
+        var senderLid = m.sender
+        if (m.sender && m.sender.endsWith('@s.whatsapp.net')) {
+            try {
+                senderLid = await conn.signalRepository.lidMapping.getLIDForPN(m.sender) || m.sender
+            } catch { senderLid = m.sender }
+        }
+
+        var ownerLids = await Promise.all((global.owner || []).map(async ([num]) => {
+            var pn = String(num).replace(/[^0-9]/g, '') + '@s.whatsapp.net'
+            try {
+                return await conn.signalRepository.lidMapping.getLIDForPN(pn) || pn
+            } catch { return pn }
+        }))
+
+        var isOwner = ownerLids.includes(senderLid) || m.fromMe
 
         // Hapus dulu
         try {
@@ -86,17 +104,14 @@ function detectSwGrup(m) {
     if (msg.viewOnceMessageV2?.message?.groupStatusMessageV2) return true
     if (msg.viewOnceMessage?.message?.groupStatusMessageV2) return true
     if (msg.viewOnceMessageV2Extension?.message?.groupStatusMessageV2) return true
+    if (msg.viewOnceMessageV2?.message?.groupStatusMessage) return true
+    if (msg.viewOnceMessage?.message?.groupStatusMessage) return true
 
-    // 3. Deteksi ProtocolMessage (Cara Baileys mengirim SW Grup / Status)
-    // SW Grup di Baileys 6.7.x sering masuk sebagai protocolMessage type 0 (Revoke) atau tipe khusus status
-    if (msg.protocolMessage) {
-        // Kalau ada key yang mengarah ke status@broadcast
-        if (msg.protocolMessage.key?.remoteJid === 'status@broadcast') return true
-        if (msg.protocolMessage.type === 5) return true // Tipe 5 sering dipakai untuk status/grup status
-    }
-
-    // 4. Deteksi Group Status Mention (Teks yang ngetag status grup)
+    // 3. Deteksi Group Status Mention (Teks yang ngetag status grup)
     if (msg.extendedTextMessage?.contextInfo?.statusMentions?.length > 0) return true
+
+    // ❌ HAPUS blok protocolMessage — itu untuk Revoke, bukan SW Grup.
+    // if (msg.protocolMessage) { ... }  // JANGAN GUNAKAN INI
 
     return false
 }
