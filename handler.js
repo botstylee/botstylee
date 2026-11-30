@@ -796,7 +796,7 @@ export async function handler(chatUpdate) {
 		if (typeof m.text !== 'string')
 			m.text = ''
 
-		var isROwner = [this.decodeJid(this.user.id), ...(global.owner || []).map(([number]) => number)].map(v => v?.replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender)
+		var isROwner = [this.decodeJid(this.user.id), ...(global.owner || []).map(([number]) => number)].map(v => v?.replace(/[^0-9]/g, '') + '@lid').includes(senderLid)
 		var isOwner = isROwner || m.fromMe
 		var settinge = db.data.settings[this.user.jid]
 		if (!isOwner && settinge.self)
