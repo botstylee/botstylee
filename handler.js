@@ -1128,9 +1128,8 @@ export async function handler(chatUpdate) {
 } catch (e) {
     console.log('Error di printMessage:', e)
 }
-		if (opts['autoread'] || db.data.settings[this.user.jid]?.autoread)
-             await this.readMessages([m.key])
-
+		if (opts['autoread'] || db.data.settings[this.user.jid]?.autoread !== false)
+                await this.readMessages([m.key])
 	}
 }
 
