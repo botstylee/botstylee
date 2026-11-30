@@ -1,52 +1,38 @@
-var handler = async (m, {
-	conn,
-	isBotAdmin
-}) => {
-	if (!m.quoted) {
-		return conn.reply(m.chat, 'Reply pesan yang mau dihapus dengan command *.del*', m)
-	}
+var handler = async (m, { conn, isBotAdmin }) => {
+    if (!m.quoted) {
+        return conn.reply(m.chat, 'Reply pesan yang mau dihapus dengan command *.del*', m)
+    }
 
-	var {
-		id,
-		chat,
-		sender,
-		fromMe,
-		isBaileys
-	} = m.quoted
+    var quotedKey = m.quoted.vM?.key || m.quoted.key
+    if (!quotedKey) {
+        return conn.reply(m.chat, 'Gagal mendapatkan ID pesan.', m)
+    }
 
-	// ✅ Jika di grup dan bot admin → bisa hapus pesan siapa saja
-	if (m.isGroup && isBotAdmin) {
-		try {
-			await conn.sendMessage(chat, {
-				delete: {
-					remoteJid: m.chat,
-					id,
-					participant: sender
-				}
-			})
-		} catch (e) {
-			console.error('[delete] Error (grup):', e)
-			await conn.reply(m.chat, 'Gagal menghapus pesan: ' + (e.message || e), m)
-		}
-		return
-	}
+    var isFromBot = !!quotedKey.fromMe || !!m.quoted.fromMe || !!m.quoted.isBaileys
+    var targetChat = m.quoted.chat || quotedKey.remoteJid || m.chat
 
-	// ✅ Selain itu → hanya bisa hapus pesan bot sendiri
-	if (!fromMe) {
-		return conn.reply(m.chat, 'Pesan tersebut bukan dikirim oleh bot!', m)
-	}
-	if (!isBaileys) {
-		return conn.reply(m.chat, 'Pesan tersebut bukan dikirim oleh bot!', m)
-	}
+    if (m.isGroup && isBotAdmin) {
+        try {
+            await conn.sendMessage(targetChat, { delete: quotedKey })
+            await m.react('✅')
+        } catch (e) {
+            console.error('[delete] Error (grup):', e)
+            await conn.reply(m.chat, 'Gagal menghapus pesan: ' + (e.message || e), m)
+        }
+        return
+    }
 
-	try {
-		await conn.sendMessage(chat, {
-			delete: m.quoted.vM.key
-		})
-	} catch (e) {
-		console.error('[delete] Error (pribadi):', e)
-		await conn.reply(m.chat, 'Gagal menghapus pesan: ' + (e.message || e), m)
-	}
+    if (!isFromBot) {
+        return conn.reply(m.chat, 'Pesan tersebut bukan dikirim oleh bot!', m)
+    }
+
+    try {
+        await conn.sendMessage(targetChat, { delete: quotedKey })
+        await m.react('✅')
+    } catch (e) {
+        console.error('[delete] Error (pribadi):', e)
+        await conn.reply(m.chat, 'Gagal menghapus pesan: ' + (e.message || e), m)
+    }
 }
 
 handler.help = ['del (reply)', 'delete (reply)']
