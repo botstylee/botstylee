@@ -1,12 +1,12 @@
-// create by botstylee
-// Auto-responder AI (Private & Grup)
-// - Private: auto-reply tanpa enable
-// - Grup: harus enable via .enable simi (admin)
+// plugins/_simisimi.cjs
+// Auto-responder AI (Private & Grup) — OmegaTech Dola
+// Private: auto-reply. Grup: harus .enable simi
 
 var handler = m => m
 
 var COOLDOWN_MS = 3000
 var lastReply = new Map()
+var chatMemory = new Map() // simpan chatId per chat untuk memory
 
 function isCommand(text) {
     if (!text) return false
@@ -41,25 +41,38 @@ handler.all = async function (m) {
 
         var axios = global.axios || require('axios')
 
+        var params = {
+            action: 'chat',
+            text: m.text.trim()   // ✅ pakai "text", bukan "prompt"
+        }
+
+        var chatId = chatMemory.get(m.chat)
+        if (chatId) {
+            params.chatId = chatId
+        } else {
+            params.newChat = true
+        }
+
         var res = await axios.get('https://api.omegatech.app/api/ai/Dola', {
-            params: {
-                action: 'chat',
-                prompt: m.text.trim(),
-                chatId: m.chat
-            },
+            params,
             timeout: 30000
         })
 
-        var reply = res.data?.result || res.data?.message || res.data?.response
+        var data = res.data?.data
+        if (!data) {
+            console.error('[simisimi] Respons tidak valid:', JSON.stringify(res.data).slice(0, 300))
+            return
+        }
 
+        if (data.chatId) chatMemory.set(m.chat, data.chatId)
+
+        var reply = data.answer
         if (reply && typeof reply === 'string' && reply.trim()) {
             try {
                 await m.reply(reply.trim())
             } catch (e) {
                 console.error('[simisimi] Gagal kirim reply:', e.message)
             }
-        } else {
-            console.error('[simisimi] Respons tidak valid:', JSON.stringify(res.data).slice(0, 300))
         }
     } catch (e) {
         console.error('[simisimi] Error:', e.message)
