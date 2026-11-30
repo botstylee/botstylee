@@ -796,13 +796,30 @@ export async function handler(chatUpdate) {
 		if (typeof m.text !== 'string')
 			m.text = ''
 
-		var isROwner = [this.decodeJid(this.user.id), ...(global.owner || []).map(([number]) => number)].map(v => v?.replace(/[^0-9]/g, '') + '@lid').includes(senderLid)
-		var isOwner = isROwner || m.fromMe
-		var settinge = db.data.settings[this.user.jid]
-		if (!isOwner && settinge.self)
-			return
-		var isMods = isOwner || (global.mods || []).map(v => v.replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender)
-		var isPrems = isROwner || (global.prems || []).map(v => v.replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender) || db.data.users[m.sender]?.premium || false
+		// === PERBAIKAN LID ===
+const botPn = this.decodeJid(this.user.id)
+const ownerPns = (global.owner || []).map(([number]) => number.replace(/[^0-9]/g, '') + '@s.whatsapp.net')
+const botLid = await this.signalRepository.lidMapping.getLIDForPN(botPn).catch(() => botPn) || botPn
+const ownerLids = await Promise.all(ownerPns.map(async (pn) => {
+    return await this.signalRepository.lidMapping.getLIDForPN(pn).catch(() => pn) || pn
+}))
+var isROwner = [botLid, ...ownerLids].includes(senderLid)
+var isOwner = isROwner || m.fromMe
+
+const settinge = db.data.settings[this.user.jid]
+if (!isOwner && settinge.self) return
+
+const modLids = await Promise.all((global.mods || []).map(async v => {
+    const pn = v.replace(/[^0-9]/g, '') + '@s.whatsapp.net'
+    return await this.signalRepository.lidMapping.getLIDForPN(pn).catch(() => pn) || pn
+}))
+var isMods = isOwner || modLids.includes(senderLid)
+
+const premLids = await Promise.all((global.prems || []).map(async v => {
+    const pn = v.replace(/[^0-9]/g, '') + '@s.whatsapp.net'
+    return await this.signalRepository.lidMapping.getLIDForPN(pn).catch(() => pn) || pn
+}))
+var isPrems = isROwner || premLids.includes(senderLid) || db.data.users[senderLid]?.premium || false
 
 		if (opts['queque'] && m.text && !m.fromMe && !(isMods || isPrems)) {
 			var id = m.id
@@ -819,7 +836,7 @@ export async function handler(chatUpdate) {
 
 		var groupMetadata = (m.isGroup ? await (global.store?.fetchGroupMetadata?.(m.chat, this.groupMetadata) || Promise.resolve({})): {}) || {}
 		var participants = (m.isGroup ? groupMetadata.participants : []) || []
-		var user = (m.isGroup ? participants.find(u => { if (u.id === senderLid) return true; if (u.id && u.id.endsWith('@s.whatsapp.net')) { return u.participantAlt === senderLid || u.id === senderLid;}return false;}) : {}) || {} // User Data
+		var user = (m.isGroup ? participants.find(u => {if (u.id === senderLid) return true if (u.id && u.id.endsWith('@s.whatsapp.net') && u.participantAlt === senderLid) return true if (u.participantAlt && u.participantAlt === senderLid) return true return false}) : {}) || {} // User Data
 		var bot = (m.isGroup ? participants.find(u => this.decodeJid(u.id) == this.user.jid) : {}) || {} // Your Data
 		var isRAdmin = user?.admin == 'superadmin' || false
 		var isAdmin = isRAdmin || user?.admin == 'admin' || false // Is User Admin?
