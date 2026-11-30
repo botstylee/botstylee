@@ -61,6 +61,10 @@ export async function handler(chatUpdate) {
 		m = smsg(this, m) || m
 		if (!m)
 			return
+        let senderLid = m.sender;
+        if (m.sender && m.sender.endsWith('@s.whatsapp.net')) {
+        senderLid = await this.signalRepository.lidMapping.getLIDForPN(m.sender).catch(() => m.sender) || m.sender;
+       }
 		m.exp = 0
 		m.limit = false
 		try {
