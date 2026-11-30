@@ -23,7 +23,7 @@ import cron from 'node-cron'
 import toMs from 'ms'
 
 // === Global fallback (aman kalau config.js belum set) ===
-if (!global.opts) global.opts = Helper.opts || {}
+global.opts = Helper.opts || {}
 if (!global.prefix) global.prefix = Helper.prefix
 if (!global.owner) global.owner = []
 if (!global.mods) global.mods = []
