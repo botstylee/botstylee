@@ -899,7 +899,7 @@ export async function handler(chatUpdate) {
 			}
 			var str2Regex = str => str.replace(/[|\\{}()[\]^$+*?.]/g, '\\$&')
 			const _globalPrefix = global.prefix || Helper.prefix
-            var _prefix = plugin.customPrefix ? plugin.customPrefix : this.prefix ? this.prefix : _globalPrefix
+            var _prefix = plugin.customPrefix ? plugin.customPrefix : _globalPrefix
 			var match = (_prefix instanceof RegExp ? // RegExp Mode?
 				[
 					[_prefix.exec(m.text), _prefix]
