@@ -1,7 +1,7 @@
 {
-  "name": "",
-  "version": "",
-  "description": "Customizable WhatsApp Bot",
+  "name": "botstylee",
+  "version": "2.0.0",
+  "description": "Customizable WhatsApp Bot - Migrated to Baileys 7.x",
   "main": "index.js",
   "type": "module",
   "directories": {
@@ -10,17 +10,22 @@
     "plugins": "plugins"
   },
   "scripts": {
-    "start": "node . ",
+    "start": "node .",
     "test": "node test.js",
-    "test2": "nodemon index.js"
+    "dev": "nodemon index.js"
   },
   "keywords": [
-    "heko"
+    "heko",
+    "baileys",
+    "whatsapp-bot"
   ],
   "author": "Benniismael",
   "license": "ISC",
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "dependencies": {
-    "@whiskeysockets/baileys": "6.7.18",
+    "@whiskeysockets/baileys": "7.0.0-rc14",
     "@adiwajshing/keyed-db": "^0.2.4",
     "@bochilteam/scraper": "^3.0.0",
     "@silent-tech-offc/ttdl": "^1.0.0",
@@ -42,7 +47,6 @@
     "convert-size": "^1.2.1",
     "cookie": "^0.4.2",
     "express": "^4.17.3",
-    "ffmpeg": "^0.0.4",
     "file-type": "^17.1.2",
     "fluent-ffmpeg": "^2.1.2",
     "google-it": "^1.6.3",
@@ -73,7 +77,6 @@
     "node-webpmux": "^3.1.1",
     "nodeactyl": "^3.3.0",
     "openai": "^3.1.0",
-    "perf_hooks": "^0.0.1",
     "pino-pretty": "^8.0.0",
     "pterodactyl.js": "^2.1.1",
     "qrcode": "^1.5.0",
@@ -84,7 +87,6 @@
     "similarity": "^1.2.1",
     "socket.io": "^4.4.1",
     "socks-proxy-agent": "^7.0.0",
-    "stream": "0.0.2",
     "syntax-error": "^1.4.0",
     "systeminformation": "^5.17.8",
     "terminal-image": "^2.0.0",
