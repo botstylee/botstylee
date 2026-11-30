@@ -1,88 +1,102 @@
-// plugins/_antiswgrup.cjs
-// Fitur: Hapus otomatis SW Grup + kick member (kecuali owner)
+// create by botstylee
+// SW Grup: admin/owner → hapus saja. Member → hapus + kick.
 
 var handler = m => m
 
 handler.before = async function (m, { conn, groupMetadata }) {
-    if (!m.isGroup || m.fromMe) return true
-    if (!db.data.chats[m.chat]?.antiSwGrup) return true
-
-    // === 1. DETEKSI SW GRUP YANG BENAR ===
-    // SW Grup dikirim sebagai groupStatusMessageV2 di dalam message
-    var isSwGrup = false
-
-    // Cek wrapper groupStatusMessageV2 (paling akurat)
-    if (m.message?.groupStatusMessageV2) isSwGrup = true
-    // Cek wrapper groupStatusMessage (versi lama)
-    if (m.message?.groupStatusMessage) isSwGrup = true
-    // Cek tipe pesan langsung
-    if (m.mtype === 'groupStatusMessageV2' || m.mtype === 'groupStatusMessage') isSwGrup = true
-    // Cek regex nama tipe
-    if (m.mtype && /groupStatus/i.test(m.mtype)) isSwGrup = true
-
-    // ✅ HAPUS baris senderKeyDistributionMessage — itu false positive!
-    // senderKeyDistributionMessage SELALU ada di pesan grup, bukan penanda SW Grup
-
-    if (!isSwGrup) return true
-
-    // === 2. CEK BOT ADMIN ===
-    var isBotAdmin = false
     try {
-        var botJid = conn.user.id.split(':')[0] + '@s.whatsapp.net'
-        var botParticipant = groupMetadata?.participants?.find(p => p.id === botJid)
-        isBotAdmin = botParticipant && (botParticipant.admin === 'admin' || botParticipant.admin === 'superadmin')
-    } catch (e) {
-        console.error('[antiswgrup] Gagal cek admin:', e.message)
-    }
+        if (!m.isGroup) return true
 
-    if (!isBotAdmin) {
-        console.log('[antiswgrup] Bot bukan admin, tidak bisa hapus SW Grup.')
+        var database = global.db
+        if (!database || !database.data) return true
+        var chat = database.data.chats?.[m.chat]
+        if (!chat || !chat.antiSwGrup) return true
+
+        var isSwGrup = detectSwGrup(m)
+        if (!isSwGrup) return true
+
+        console.log('[antiswgrup] SW Grup terdeteksi dari', m.sender, '| mtype:', m.mtype, '| fromMe:', m.fromMe)
+
+        var meta = groupMetadata
+        if (!meta || !meta.participants) {
+            try {
+                meta = await conn.groupMetadata(m.chat)
+            } catch {
+                meta = null
+            }
+        }
+
+        var botJid = normalizeJid(conn.user?.id || conn.user?.jid || '')
+        var botParticipant = meta?.participants?.find(p => normalizeJid(p.id) === botJid)
+        var isBotAdmin = !!(botParticipant && (botParticipant.admin === 'admin' || botParticipant.admin === 'superadmin'))
+
+        if (!isBotAdmin) {
+            console.log('[antiswgrup] Bot bukan admin, tidak bisa hapus SW Grup.')
+            return true
+        }
+
+        var senderNumber = normalizeNumber(m.sender)
+        var ownerNumbers = (global.owner || []).map(([num]) => normalizeNumber(num))
+        var isOwner = ownerNumbers.includes(senderNumber) || m.fromMe
+
+        // Hapus dulu
+        try {
+            await conn.sendMessage(m.chat, { delete: m.key })
+            console.log('[antiswgrup] SW Grup dihapus:', m.key?.id)
+        } catch (e) {
+            console.error('[antiswgrup] Gagal hapus:', e.message)
+        }
+
+        // Kick kalau bukan owner
+        if (!isOwner) {
+            try {
+                await conn.groupParticipantsUpdate(m.chat, [m.sender], 'remove')
+                console.log('[antiswgrup] Member di-kick:', m.sender)
+            } catch (e) {
+                console.error('[antiswgrup] Gagal kick:', e.message)
+            }
+        } else {
+            console.log('[antiswgrup] Owner kirim SW Grup — hanya dihapus, tidak di-kick.')
+        }
+
+        return true
+    } catch (e) {
+        console.error('[antiswgrup] Error:', e.message)
         return true
     }
+}
 
-    // === 3. CEK APAKAH PENGIRIM ADALAH OWNER ===
-    var senderNumber = (m.sender || '').replace(/[^0-9]/g, '')
-    var ownerNumbers = (global.owner || []).map(([num]) => String(num).replace(/[^0-9]/g, ''))
-    var isOwner = ownerNumbers.includes(senderNumber) || m.fromMe
+function detectSwGrup(m) {
+    if (!m || !m.message) return false
 
-    // === 4. HAPUS SW GRUP ===
-    try {
-        await conn.sendMessage(m.chat, { delete: m.key })
-        console.log(`[antiswgrup] SW Grup dari ${m.sender} dihapus.`)
-    } catch (e) {
-        console.error('[antiswgrup] Gagal hapus:', e.message)
-    }
+    var msg = m.message
+    var mtype = m.mtype || ''
 
-    // === 5. KICK JIKA BUKAN OWNER ===
-    if (!isOwner) {
-        try {
-            await conn.groupParticipantsUpdate(m.chat, [m.sender], 'remove')
-            console.log(`[antiswgrup] Member ${m.sender} di-kick karena kirim SW Grup.`)
-        } catch (e) {
-            console.error('[antiswgrup] Gagal kick:', e.message)
-        }
-    } else {
-        console.log(`[antiswgrup] Owner ${m.sender} kirim SW Grup — hanya dihapus, tidak di-kick.`)
-    }
+    if (msg.groupStatusMessageV2) return true
+    if (msg.groupStatusMessage) return true
+    if (mtype === 'groupStatusMessageV2') return true
+    if (mtype === 'groupStatusMessage') return true
+    if (/groupStatus/i.test(mtype)) return true
 
-    // === 6. PERINGATAN (opsional) ===
-    var senderName = m.pushName || m.name || 'Kak'
-    var groupName = groupMetadata?.subject || 'grup ini'
-    var warning
+    // viewOnce wrapper
+    if (msg.viewOnceMessageV2?.message?.groupStatusMessageV2) return true
+    if (msg.viewOnceMessage?.message?.groupStatusMessageV2) return true
+    if (msg.viewOnceMessageV2Extension?.message?.groupStatusMessageV2) return true
 
-    if (isOwner) {
-        warning = `⚠️ *SW Grup dihapus*\n\nHai Owner, story grup yang kamu kirim di *${groupName}* sudah dihapus otomatis. Kamu tidak di-kick.`
-    } else {
-        warning = `⚠️ *SW Grup Terdeteksi*\n\nHai *${senderName}*, story grup yang kamu kirim di *${groupName}* sudah dihapus dan kamu dikeluarkan dari grup.\n\n🚫 Mohon jangan kirim SW Grup lagi.`
-    }
+    // documentWithCaption / editedMessage wrapper
+    if (msg.documentWithCaptionMessage?.message?.groupStatusMessageV2) return true
 
-    try {
-        await conn.reply(m.chat, warning, m)
-    } catch (e) {
-        console.error('[antiswgrup] Gagal kirim peringatan:', e.message)
-    }
+    return false
+}
 
-    return true
+function normalizeJid(jid) {
+    if (!jid || typeof jid !== 'string') return ''
+    return jid.split(':')[0].split('@')[0]
+}
+
+function normalizeNumber(num) {
+    if (!num) return ''
+    return String(num).replace(/[^0-9]/g, '')
 }
 
 module.exports = handler
