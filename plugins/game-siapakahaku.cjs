@@ -1,6 +1,5 @@
 var timeout = 120000
-var poin = 5000
-
+var poin = 3000
 var handler = async (m, {
 	conn,
 	usedPrefix
@@ -19,23 +18,13 @@ var handler = async (m, {
 Siapakah aku? ${json.soal}
 Timeout *${(timeout / 1000).toFixed(2)} detik*
 Ketik ${usedPrefix}who untuk bantuan
-Bonus: ${poin} XP
+Bonus: ${poin} Exp & Money
 `.trim()
-
-	// ✅ Ganti sendButton → sendMessage teks biasa
-	var msg = await conn.sendMessage(m.chat, {
-		text: caption
-	}, { quoted: m })
-
 	conn.siapakahaku[id] = [
-		msg,
+		await conn.reply(m.chat, caption,  m),
 		json, poin,
-		setTimeout(async () => {
-			if (conn.siapakahaku[id]) {
-				await conn.sendMessage(m.chat, {
-					text: `⏰ *Waktu habis!*\n\nJawabannya adalah *${json.jawaban}*\n\n_Ketik ${usedPrefix}siapakahaku untuk main lagi._`
-				}, { quoted: conn.siapakahaku[id][0] })
-			}
+		setTimeout(() => {
+			if (conn.siapakahaku[id]) conn.reply(m.chat, `Waktu habis!\nJawabannya adalah *${json.jawaban}*`, conn.siapakahaku[id][0])
 			delete conn.siapakahaku[id]
 		}, timeout)
 	]

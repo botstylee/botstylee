@@ -20,20 +20,15 @@ ${usedPrefix}math hard
 contoh:
 ${usedPrefix}math hard
 `.trim()
-	// ✅ buttons tidak dipakai lagi — tombol deprecated
+	var buttons = Object.keys(modes).map(v => [v, `${usedPrefix}${command} ${v}`])
 	var id = m.chat
 	if (id in conn.math) return conn.reply(m.chat, 'Masih ada soal belum terjawab di chat ini', conn.math[id][0])
 	var math = genMath(mode)
 	conn.math[id] = [
-		await conn.reply(m.chat, `Berapa hasil dari *${math.str}*?\n\nTimeout: ${(math.time / 1000).toFixed(2)} detik\nBonus Jawaban Benar: ${math.bonus} XP`, m),
+		await conn.reply(m.chat, `Berapa hasil dari *${math.str}*?\n\nTimeout: ${(math.time / 1000).toFixed(2)} detik\nBonus Jawaban Benar: ${math.bonus} MP`, m),
 		math, 4,
 		setTimeout(async () => {
-			if (conn.math[id]) {
-				// ✅ Ganti sendButton → sendMessage teks biasa
-				await conn.sendMessage(m.chat, {
-					text: `⏰ *Waktu habis!*\n\nJawabannya adalah *${math.result}*\n\n_Ketik ${usedPrefix}${command} ${math.mode} untuk main lagi._`
-				}, { quoted: conn.math[id][0] })
-			}
+			if (conn.math[id]) await conn.reply(m.chat, `Waktu habis!\nJawabannya adalah ${math.result}`, conn.math[id][0])
 			delete conn.math[id]
 		}, math.time)
 	]
@@ -42,16 +37,16 @@ handler.help = ['math *mode*']
 handler.tags = ['game']
 handler.command = /^math/i
 
-module.exports = handler
+export default handler
 
 var modes = {
 	noob: [-3, 3, -3, 3, '+-', 18000, 1000],
-	easy: [-10, 10, -10, 10, '*/+-', 20000, 4000],
-	medium: [-40, 40, -20, 20, '*/+-', 40000, 5000],
-	hard: [-100, 100, -70, 70, '*/+-', 60000, 8000],
-	extreme: [-999999, 999999, -99999, 99999, '*/', 80000, 10000],
-	impossible: [-9999999, 9999999, -999999, 999999, '*/', 100000, 35000],
-	impossible2: [-99999999, 99999999, -9999, 9999, '/', 120000, 50000]
+	easy: [-10, 10, -10, 10, '*/+-', 20000, 2000],
+	medium: [-40, 40, -20, 20, '*/+-', 40000, 2500],
+	hard: [-100, 100, -70, 70, '*/+-', 60000, 4000],
+	extreme: [-9999, 9999, -9999, 9999, '*/', 80000, 7000],
+	impossible: [-999999, 999999, -999999, 999999, '*/', 100000, 12000],
+	impossible2: [-9999999, 9999999, -9999, 9999, '/', 120000, 15000]
 }
 
 var operators = {
@@ -86,4 +81,4 @@ function randomInt(from, to) {
 
 function pickRandom(list) {
 	return list[Math.floor(Math.random() * list.length)]
-}
+				 }
