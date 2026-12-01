@@ -5,46 +5,42 @@ var CONFIG = {
 }
 
 /**
- * Deteksi Status Grup (SW Grup) seperti di UI WhatsApp.
- * @param {any} m
- * @returns {string[]} daftar JID grup yang membuat status ini
+ * Deteksi Status Grup (SW Grup) yang BENAR di Baileys 7.x.
+ * Status grup dikirim ke JID grup (xxx@g.us), dibungkus groupStatusMessageV2.
  */
 function detectGroupStatus(m) {
 	var groups = new Set()
 	
-	// Pastikan ini status broadcast
-	var isStatus = m.chat === 'status@broadcast' || m.key?.remoteJid === 'status@broadcast'
-	if (!isStatus) return []
-
-	// 1. Cek key.participant atau key.remoteJid (Pengirim asli bisa berupa JID Grup)
-	// Di WA, Status Grup dikirim oleh JID grup (xxx@g.us)
-	var participant = m.key?.participant || m.participant || m.sender
-	if (typeof participant === 'string' && participant.endsWith('@g.us')) {
-		groups.add(participant)
-	}
-
-	// 2. Cek m.sender (jika bot menerjemahkan participant ke sender di smsg)
-	if (typeof m.sender === 'string' && m.sender.endsWith('@g.us')) {
-		groups.add(m.sender)
-	}
-
-	// 3. Cek contextInfo (kadang grup disimpan di sini)
+	// Cek apakah ini pesan status grup (bukan status broadcast biasa)
 	var msg = m.message || {}
-	var contentTypes = ['extendedTextMessage', 'imageMessage', 'videoMessage', 'audioMessage', 'documentMessage']
-	for (var k of contentTypes) {
-		var content = msg[k]
-		if (!content) continue
-		
-		var ctx = content.contextInfo
-		if (ctx) {
-			// Seringkali JID grup ada di remoteJid atau participant di contextInfo
-			if (ctx.remoteJid && ctx.remoteJid.endsWith('@g.us')) groups.add(ctx.remoteJid)
-			if (ctx.participant && ctx.participant.endsWith('@g.us')) groups.add(ctx.participant)
-			
-			// contextInfo.groupMentions (jika SW nge-tag grup lain)
-			if (Array.isArray(ctx.groupMentions)) {
-				for (var g of ctx.groupMentions) {
-					if (g?.groupJid) groups.add(g.groupJid)
+	var isGroupStatus = false
+
+	// 1. Cek groupStatusMessageV2 (format utama status grup di Baileys 7.x)
+	var innerMessage = msg.groupStatusMessageV2?.message || msg.groupStatusMessage?.message
+	if (innerMessage) {
+		isGroupStatus = true
+		// JID grup ada di key.remoteJid (karena dikirim ke JID grup)
+		if (m.key?.remoteJid && m.key.remoteJid.endsWith('@g.us')) {
+			groups.add(m.key.remoteJid)
+		}
+		// Cek juga di contextInfo.isGroupStatus sebagai cadangan
+		var ctx = innerMessage.extendedTextMessage?.contextInfo 
+			|| innerMessage.imageMessage?.contextInfo 
+			|| innerMessage.videoMessage?.contextInfo
+		if (ctx?.isGroupStatus && m.key?.remoteJid?.endsWith('@g.us')) {
+			groups.add(m.key.remoteJid)
+		}
+	}
+
+	// 2. Fallback: cek contextInfo.isGroupStatus langsung di message (jika tidak dibungkus V2)
+	if (!isGroupStatus) {
+		var contentTypes = ['extendedTextMessage', 'imageMessage', 'videoMessage', 'audioMessage', 'documentMessage']
+		for (var k of contentTypes) {
+			var content = msg[k]
+			if (content?.contextInfo?.isGroupStatus) {
+				// Untuk SW grup, remoteJid adalah JID grup
+				if (m.key?.remoteJid?.endsWith('@g.us')) {
+					groups.add(m.key.remoteJid)
 				}
 			}
 		}
@@ -62,21 +58,11 @@ handler.all = async function (m) {
 	var groupSources = detectGroupStatus(m)
 	if (!groupSources.length) return
 
-	// Pelaku sebenarnya yang mengirim status
-	// Jika m.sender adalah grup, mungkin pelakunya ada di contextInfo
-	var msg = m.message || {}
-	var contextInfo = msg.extendedTextMessage?.contextInfo || msg.imageMessage?.contextInfo || msg.videoMessage?.contextInfo
-	var actor = contextInfo?.participant || m.key?.participant || m.sender
-	
-	// Jika actor masih berupa JID grup, berarti kita tidak tahu siapa user-nya (anonim)
-	// Tapi kita tetap bisa menghapus statusnya dari grup
-	var isActorGroup = actor.endsWith('@g.us')
-
+	var sender = m.sender
 	var ownerJid = (global.nomorown || '') + '@s.whatsapp.net'
-	if (actor === ownerJid || m.sender === ownerJid) return // Owner bot bypass
+	if (sender === ownerJid) return // Owner bot bypass
 
 	for (var groupJid of groupSources) {
-		// Jangan proses jika groupJid bukan grup yang valid
 		if (!groupJid.endsWith('@g.us')) continue
 
 		var chat = db.data.chats[groupJid] || {}
@@ -100,62 +86,50 @@ handler.all = async function (m) {
 			}
 		}
 
-		// Cek apakah actor adalah admin di grup tsb
-		var isAdmin = false
-		if (!isActorGroup) {
-			var p = meta.participants.find(p => p.id === actor)
-			isAdmin = p?.admin === 'admin' || p?.admin === 'superadmin'
-		}
+		// Cek status admin pengirim
+		var p = meta.participants.find(p => p.id === sender)
+		var isAdmin = p?.admin === 'admin' || p?.admin === 'superadmin'
+		var isGroupOwner = meta.owner === sender || meta.subjectOwner === sender
 
 		var bot = meta.participants.find(p => p.id === (this.user.jid || this.user.id))
 		var isBotAdmin = bot?.admin === 'admin' || bot?.admin === 'superadmin'
 
-		// 1. HAPUS STATUS GRUP
-		// Cara terbaik menghapus status grup adalah dengan menghapus pesan status tersebut
+		// 1. HAPUS PESAN STATUS GRUP
+		// Untuk status grup, kita hapus pesan di chat grup itu sendiri (bukan status@broadcast)
 		try {
-			await this.sendMessage('status@broadcast', { delete: m.key })
+			await this.sendMessage(groupJid, { delete: m.key })
 		} catch (e) {
-			try {
-				// Fallback untuk Status Grup
-				await this.chatModify({
-					clear: { messages: [{ id: m.key, fromMe: false }] }
-				}, 'status@broadcast')
-			} catch (e2) {
-				console.log('[antiswgrup] Gagal menghapus status:', e2.message)
-			}
+			console.log('[antiswgrup] Gagal hapus status grup:', e.message)
 		}
 
 		// 2. Tentukan Tindakan
-		if (isActorGroup || isAdmin) {
-			// Jika pelaku tidak diketahui (isActorGroup) atau dia Admin → Hapus doang
-			var warnMsg = await this.sendMessage(groupJid, {
-				text: `⚠️ *SW GRUP TERDETEKSI* ⚠️\n\nStatus grup telah dihapus karena melanggar aturan.\n${isAdmin ? 'Karena kamu *admin*, kamu tidak dikeluarkan.' : '(Pengirim anonim, tidak bisa di-kick)'}\n\n_Fitur keamanan oleh Benniismael_`,
-				mentions: isAdmin && !isActorGroup ? [actor] : []
+		if (isAdmin || isGroupOwner) {
+			// Admin/Owner grup: hapus saja, tidak kick
+			var warnAdmin = await this.sendMessage(groupJid, {
+				text: `⚠️ *SW GRUP TERDETEKSI* ⚠️\n\n@${sender.split('@')[0]}, kamu mengirim Status Grup.\n\nStatus telah dihapus. Karena kamu *admin*, kamu tidak dikeluarkan.\n\n_Fitur keamanan oleh Benniismael_`,
+				mentions: [sender]
 			}).catch(() => null)
-			
-			if (warnMsg) {
+			if (warnAdmin) {
 				setTimeout(async () => {
-					try { await this.sendMessage(groupJid, { delete: warnMsg.key }) } catch (e) {}
+					try { await this.sendMessage(groupJid, { delete: warnAdmin.key }) } catch (e) {}
 				}, CONFIG.WARN_DELETE_DELAY)
 			}
 		} else {
-			// Pelaku adalah Member Biasa → Kick!
+			// Member biasa: kick jika bot admin
 			if (isBotAdmin) {
 				try {
-					// Tendang pelaku
-					await this.groupParticipantsUpdate(groupJid, [actor], 'remove')
+					await this.groupParticipantsUpdate(groupJid, [sender], 'remove')
 					await this.sendMessage(groupJid, {
-						text: `🚨 *SW GRUP TERDETEKSI* 🚨\n\n@${actor.split('@')[0]} telah ditendang karena membuat Status Grup.\n\n_Fitur keamanan oleh Benniismael_`,
-						mentions: [actor]
+						text: `🚨 *SW GRUP TERDETEKSI* 🚨\n\n@${sender.split('@')[0]} telah ditendang karena membuat Status Grup.\n\n_Fitur keamanan oleh Benniismael_`,
+						mentions: [sender]
 					}).catch(() => {})
 				} catch (e) {
 					console.log('[antiswgrup] Gagal kick:', e.message)
 				}
 			} else {
-				// Bot bukan admin
 				var warnNoAdmin = await this.sendMessage(groupJid, {
-					text: `⚠️ *SW GRUP TERDETEKSI* ⚠️\n\n@${actor.split('@')[0]} telah membuat Status Grup.\nStatus telah dihapus. (Bot bukan admin, tidak bisa kick.)\n\n_Fitur keamanan oleh Benniismael_`,
-					mentions: [actor]
+					text: `⚠️ *SW GRUP TERDETEKSI* ⚠️\n\n@${sender.split('@')[0]} telah membuat Status Grup.\nStatus telah dihapus. (Bot bukan admin, tidak bisa kick.)\n\n_Fitur keamanan oleh Benniismael_`,
+					mentions: [sender]
 				}).catch(() => null)
 				if (warnNoAdmin) {
 					setTimeout(async () => {
