@@ -31,7 +31,13 @@ handler.before = async function (m, {
 		} catch (e) {}
 	}
 
-	// Hapus pesan link (TANPA pengecualian link grup sendiri)
+	// Cek apakah bot admin
+	if (!isBotAdmin) {
+		console.log('[antilink] Bot bukan admin, tidak bisa menghapus pesan.')
+		return true 
+	}
+
+	// Hapus pesan link (TANPA PANDANG BULU)
 	try {
 		await conn.sendMessage(m.chat, { delete: m.key })
 		console.log('[antilink] Berhasil menghapus link grup di', m.chat)
@@ -42,13 +48,14 @@ handler.before = async function (m, {
 	// Kirim peringatan
 	var senderName = m.pushName || 'Kak'
 	var groupName = groupMetadata?.subject || 'grup ini'
-
+	
+	// Teks peringatan (bisa kamu sesuaikan)
 	var warning = `🚫 *LINK GRUP TERDETEKSI*\n\nHai *${senderName}*\nKamu mengirim link grup di *${groupName}*.\n\n📌 Mengirim link grup dilarang di grup ini.\n⚠️ Pesan kamu telah dihapus otomatis oleh sistem.\n\nMohon untuk tidak mengulanginya. Terima kasih 🙏`
 
 	try {
 		await conn.reply(m.chat, warning, m)
 	} catch (e) {
-		console.error('[antilink] Gagal kirim pesan peringatan:', e.message)
+		console.error('[antilink] Gagal kirim peringatan:', e.message)
 	}
 
 	return true
