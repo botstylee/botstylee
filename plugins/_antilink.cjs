@@ -14,6 +14,8 @@ handler.before = async function (m, {
 
 	var chat = db.data.chats[m.chat] || {}
 	var isGroupLink = linkRegex.exec(m.text || '')
+	
+	// Pastikan fitur aktif
 	if (!chat.antiLink || !isGroupLink) return true
 
 	// Guard: pastikan yang mengaktifkan masih admin
@@ -29,28 +31,25 @@ handler.before = async function (m, {
 		} catch (e) {}
 	}
 
-	// Cek apakah link yang dikirim adalah link grup ini sendiri → izinkan
-	if (isBotAdmin) {
-		try {
-			var linkThisGroup = `https://chat.whatsapp.com/${await this.groupInviteCode(m.chat)}`
-			if (m.text.includes(linkThisGroup)) return true
-		} catch (e) {}
-	}
-
-	// Hapus pesan link
+	// Hapus pesan link (TANPA pengecualian link grup sendiri)
 	try {
 		await conn.sendMessage(m.chat, { delete: m.key })
+		console.log('[antilink] Berhasil menghapus link grup di', m.chat)
 	} catch (e) {
-		console.error('Gagal hapus pesan link:', e)
+		console.error('[antilink] Gagal hapus pesan link:', e.message)
 	}
 
-	// Kirim peringatan (tanpa kata-kata kick)
+	// Kirim peringatan
 	var senderName = m.pushName || 'Kak'
 	var groupName = groupMetadata?.subject || 'grup ini'
 
 	var warning = `🚫 *LINK GRUP TERDETEKSI*\n\nHai *${senderName}*\nKamu mengirim link grup di *${groupName}*.\n\n📌 Mengirim link grup dilarang di grup ini.\n⚠️ Pesan kamu telah dihapus otomatis oleh sistem.\n\nMohon untuk tidak mengulanginya. Terima kasih 🙏`
 
-	await conn.reply(m.chat, warning, m)
+	try {
+		await conn.reply(m.chat, warning, m)
+	} catch (e) {
+		console.error('[antilink] Gagal kirim pesan peringatan:', e.message)
+	}
 
 	return true
 }
