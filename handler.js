@@ -773,7 +773,7 @@ export async function handler(chatUpdate) {
 		var usedPrefix
 		var _user = db.data?.users?.[m.sender]
 
-		var groupMetadata = (m.isGroup ? await Connection.store.fetchGroupMetadata(m.chat, this.groupMetadata) : {}) || {}
+		var groupMetadata = (m.isGroup ? await this.groupMetadata(m.chat).catch(() => ({})) : {}) || {}
 		var participants = (m.isGroup ? groupMetadata.participants : []) || []
 		var user = (m.isGroup ? participants.find(u => this.decodeJid(u.id) === m.sender) : {}) || {} // User Data
 		var bot = (m.isGroup ? participants.find(u => this.decodeJid(u.id) == this.user.jid) : {}) || {} // Your Data
@@ -786,7 +786,7 @@ export async function handler(chatUpdate) {
 		var settinges = db.data.settings[this.user.jid]
 		if (settinges.restrict && enable.nofirtek && !m.fromMe && m.isGroup && isBotAdmin) {
 			if (!m.fromMe && m.text.match(/(৭৭৭|๒๒๒|؋.ᄻ.ྜྷ.ᇸ.ྙ|๖ۣۜy๖ۣۜF๖ۣۜr๖|๑๑๑|৭৭৭৭৭৭৭৭|๑๑๑๑๑๑๑๑|ผิดุท้่เึางืผิดุท้่เึางื|๒๒๒๒๒๒๒๒|ผิดุท้่เึางืผิดุท้่เึางื)/gi) && m.text.length >= 66255 || stp == "OVERSIZED") {
-				conn.reply(m.chat, " ngapain ngirim firtex bang😅☝", m)
+				this.reply(m.chat, " ngapain ngirim firtex bang😅☝", m)
 				await delay(2000)
 				//conn.reply(m.chat, "kamu harus di kick sih bang", false)
 				//await delay(2000)
@@ -799,19 +799,19 @@ export async function handler(chatUpdate) {
 				var cBad = db.data.users[m.sender].warn += 1
 				var warning = db.data.users[m.sender].warn
 				if (warning >= 6) {
-					conn.reply(m.chat, `*Over badword!*\nyou will be removed after 3 second`, m).then(() => {
+					this.reply(m.chat, `*Over badword!*\nyou will be removed after 3 second`, m).then(() => {
 						setTimeout(() => {
 							conn.groupParticipantsUpdate(m.chat, [m.sender], 'remove')
 						}, 2000)
 						db.data.users[m.sender].warn = 0
 					})
 				} else {
-					conn.reply(m.chat, `*⺀ BADWORD DETECTOR ⺀*\n\n*Kamu mendapat peringatan : [ ${warning} / 6 ]*\n\n*Jangan berkata kasar atau menggunakan kalimat sampah sebanyak 6x atau kamu akan dikeluarkan dari grup secara otomatis.*\n\n▌│█║▌║▌║║▌║▌║█│▌▌│█║`, m)
+					this.reply(m.chat, `*⺀ BADWORD DETECTOR ⺀*\n\n*Kamu mendapat peringatan : [ ${warning} / 6 ]*\n\n*Jangan berkata kasar atau menggunakan kalimat sampah sebanyak 6x atau kamu akan dikeluarkan dari grup secara otomatis.*\n\n▌│█║▌║▌║║▌║▌║█│▌▌│█║`, m)
 				}
 			}
 		}
 		if (!m.fromMe && m.text.match(/(makasi|thanks|thank|terima kasih|suwon)/gi)) {
-			conn.reply(m.chat, "hooh😅👆", false)
+			this.reply(m.chat, "hooh😅👆", false)
 		}
 		var ___dirname = path.join(path.dirname(fileURLToPath(
 			import.meta.url)), './plugins')
@@ -1124,7 +1124,7 @@ export async function participantsUpdate({
 		case 'add':
 		case 'remove':
 			if (chat.welcome) {
-				var groupMetadata = await Connection.store.fetchGroupMetadata(id, this.groupMetadata)
+				var groupMetadata = await this.groupMetadata(id).catch(() => ({}))
 				for (var user of participants) {
 					var pp = './src/avatar_contact.png'
 					try {
