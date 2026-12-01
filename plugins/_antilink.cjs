@@ -16,13 +16,12 @@ handler.before = async function (m, {
 	var isGroupLink = linkRegex.exec(m.text || '')
 	if (!chat.antiLink || !isGroupLink) return true
 
-	// FIX: guard — fitur hanya boleh aktif kalau yang enable adalah admin saat ini
+	// Guard: pastikan yang mengaktifkan masih admin
 	if (chat.antiLink_enabledBy) {
 		try {
 			var enabler = participants.find(p => p.id === chat.antiLink_enabledBy)
 			var enablerIsAdmin = enabler?.admin === 'admin' || enabler?.admin === 'superadmin'
 			if (!enablerIsAdmin && !isOwner) {
-				// Enabler bukan admin lagi → auto nonaktifkan
 				chat.antiLink = false
 				delete chat.antiLink_enabledBy
 				return true
@@ -30,10 +29,7 @@ handler.before = async function (m, {
 		} catch (e) {}
 	}
 
-	var isPrivileged = isAdmin || isOwner
-	var groupAdmins = participants.filter(p => p.admin)
-	var listAdmin = groupAdmins.map((v, i) => `${i + 1}. @${v.id.split('@')[0]}`).join('\n')
-
+	// Cek apakah link yang dikirim adalah link grup ini sendiri → izinkan
 	if (isBotAdmin) {
 		try {
 			var linkThisGroup = `https://chat.whatsapp.com/${await this.groupInviteCode(m.chat)}`
@@ -41,29 +37,21 @@ handler.before = async function (m, {
 		} catch (e) {}
 	}
 
+	// Hapus pesan link
 	try {
 		await conn.sendMessage(m.chat, { delete: m.key })
 	} catch (e) {
 		console.error('Gagal hapus pesan link:', e)
 	}
 
+	// Kirim peringatan (tanpa kata-kata kick)
 	var senderName = m.pushName || 'Kak'
 	var groupName = groupMetadata?.subject || 'grup ini'
 
-	var warning = isPrivileged
-		? `🚫 *LINK GRUP TERDETEKSI*\n\nHai *${senderName}*\nKamu mengirim link grup di *${groupName}*.\n\n📌 Mengirim link grup dilarang.\n⚠️ Pesan kamu telah dihapus otomatis.\nKarena kamu *admin/owner*, kamu tidak dikeluarkan.\n\nTerima kasih 🙏`
-		: `🚫 *LINK GRUP TERDETEKSI*\n\nHai *${senderName}*\nKamu mengirim link grup di *${groupName}*.\n\n📌 Mengirim link grup dilarang.\n⚠️ Pesan kamu telah dihapus otomatis.\n${isBotAdmin ? '🚪 Kamu akan *dikeluarkan* dari grup.' : '🚪 Kamu *akan dikeluarkan* jika bot jadi admin.'}\n\nAdmin grup:\n${listAdmin || '- (tidak ada admin)'}\n\nTerima kasih 🙏`
+	var warning = `🚫 *LINK GRUP TERDETEKSI*\n\nHai *${senderName}*\nKamu mengirim link grup di *${groupName}*.\n\n📌 Mengirim link grup dilarang di grup ini.\n⚠️ Pesan kamu telah dihapus otomatis oleh sistem.\n\nMohon untuk tidak mengulanginya. Terima kasih 🙏`
 
-	await conn.reply(m.chat, warning, m, { mentions: groupAdmins.map(v => v.id) })
+	await conn.reply(m.chat, warning, m)
 
-	// FIX: jangan kick kalau target admin/owner
-	if (isBotAdmin && !isPrivileged) {
-		try {
-			await conn.groupParticipantsUpdate(m.chat, [m.sender], 'remove')
-		} catch (e) {
-			console.error('Gagal kick member:', e)
-		}
-	}
 	return true
 }
 
