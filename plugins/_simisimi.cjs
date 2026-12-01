@@ -5,8 +5,20 @@
 var handler = m => m
 
 var COOLDOWN_MS = 3000
+var API_TIMEOUT = 45000 // Dinaikkan jadi 45 detik karena API AI kadang lambat
+var MAX_RETRIES = 2
+
 var lastReply = new Map()
-var chatMemory = new Map() // simpan chatId per chat untuk memory
+var chatMemory = new Map()
+
+// FIX: Bersihkan memory secara berkala agar tidak memory leak (RAM penuh)
+setInterval(() => {
+    var now = Date.now()
+    for (var [chatId, time] of lastReply) {
+        if (now - time > 60000) lastReply.delete(chatId)
+    }
+    // chatMemory tidak dihapus sembarangan karena menyimpan sesi AI
+}, 60000).unref()
 
 function isCommand(text) {
     if (!text) return false
@@ -15,6 +27,9 @@ function isCommand(text) {
     if (typeof prefix === 'string' && prefix.length) return text.startsWith(prefix)
     return /^[.!#/]/.test(text)
 }
+
+// FIX: Fungsi untuk delay (jeda) sebelum retry
+var delay = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 
 handler.all = async function (m) {
     try {
@@ -39,7 +54,6 @@ handler.all = async function (m) {
         if (now - last < COOLDOWN_MS) return
         lastReply.set(m.chat, now)
 
-        // ✅ Perbaikan: langsung pakai global.axios (sudah di-set di main.js)
         var axios = global.axios
         if (!axios) {
             console.error('[simisimi] global.axios tidak tersedia')
@@ -58,14 +72,40 @@ handler.all = async function (m) {
             params.newChat = true
         }
 
-        var res = await axios.get('https://api.omegatech.app/api/ai/Dola', {
-            params,
-            timeout: 30000
-        })
+        var data = null
+        var success = false
 
-        var data = res.data?.data
-        if (!data) {
-            console.error('[simisimi] Respons tidak valid:', JSON.stringify(res.data).slice(0, 300))
+        // FIX: Loop untuk retry jika API error/timeout
+        for (var attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+            try {
+                var res = await axios.get('https://api.omegatech.app/api/ai/Dola', {
+                    params,
+                    timeout: API_TIMEOUT,
+                    headers: {
+                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
+                    }
+                })
+
+                data = res.data?.data
+                if (data && data.answer) {
+                    success = true
+                    break // Berhasil, keluar dari loop
+                } else {
+                    console.error(`[simisimi] Respons kosong (Percobaan ${attempt}):`, JSON.stringify(res.data).slice(0, 200))
+                }
+            } catch (err) {
+                console.error(`[simisimi] API Error (Percobaan ${attempt}):`, err.message)
+                if (attempt < MAX_RETRIES) await delay(2000) // Jeda 2 detik sebelum retry
+            }
+        }
+
+        // Jika setelah retry tetap gagal
+        if (!success || !data) {
+            console.error('[simisimi] Gagal mendapatkan balasan dari AI setelah retry.')
+            // Opsional: Beri tahu user jika di private chat
+            if (isPrivate) {
+                await this.sendMessage(m.chat, { text: '⚠️ _Maaf, server AI sedang sibuk atau down. Coba lagi nanti._' }, { quoted: m }).catch(() => {})
+            }
             return
         }
 
@@ -73,14 +113,16 @@ handler.all = async function (m) {
 
         var reply = data.answer
         if (reply && typeof reply === 'string' && reply.trim()) {
+            // FIX: Gunakan this.sendMessage agar lebih stabil di 7.x dibanding m.reply
             try {
-                await m.reply(reply.trim())
+                await this.sendMessage(m.chat, { text: reply.trim() }, { quoted: m })
             } catch (e) {
-                console.error('[simisimi] Gagal kirim reply:', e.message)
+                console.error('[simisimi] Gagal kirim reply (fallback ke m.reply):', e.message)
+                try { await m.reply(reply.trim()) } catch (e2) {}
             }
         }
     } catch (e) {
-        console.error('[simisimi] Error:', e.message)
+        console.error('[simisimi] Error Utama:', e.message)
     }
 }
 
