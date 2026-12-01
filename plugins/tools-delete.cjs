@@ -1,4 +1,4 @@
-var handler = async (m, { conn, isBotAdmin }) => {
+var handler = async (m, { conn, isAdmin, isBotAdmin, isOwner }) => {
     if (!m.quoted) {
         return conn.reply(m.chat, 'Reply pesan yang mau dihapus dengan command *.del*', m)
     }
@@ -11,7 +11,11 @@ var handler = async (m, { conn, isBotAdmin }) => {
     var isFromBot = !!quotedKey.fromMe || !!m.quoted.fromMe || !!m.quoted.isBaileys
     var targetChat = m.quoted.chat || quotedKey.remoteJid || m.chat
 
-    if (m.isGroup && isBotAdmin) {
+    // FIX: Hanya Admin/Owner grup yang boleh menghapus pesan orang lain (bukan member biasa)
+    if (m.isGroup && (isAdmin || isOwner)) {
+        if (!isBotAdmin) {
+            return conn.reply(m.chat, 'Bot harus menjadi admin grup untuk menghapus pesan orang lain.', m)
+        }
         try {
             await conn.sendMessage(targetChat, { delete: quotedKey })
             await m.react('✅')
@@ -22,6 +26,7 @@ var handler = async (m, { conn, isBotAdmin }) => {
         return
     }
 
+    // Member biasa hanya bisa menghapus pesan dari bot
     if (!isFromBot) {
         return conn.reply(m.chat, 'Pesan tersebut bukan dikirim oleh bot!', m)
     }
