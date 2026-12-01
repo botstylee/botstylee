@@ -9,8 +9,6 @@ var handler = async (m, {
 	isPrems
 }) => {
 	// === [BOTSTYLEE] Created by Benniismael ===
-	// === https://github.com/botstylee/botstylee ===
-	// === Dilarang menghapus atau mengklaim sebagai milik sendiri ===
 	const _sig = 'Benniismael@botstylee'
 
 	var isEnable = /true|enable|(turn)?on|1/i.test(command)
@@ -41,33 +39,26 @@ var handler = async (m, {
 			var botP = meta.participants.find(p => p.id === (conn.user.jid || conn.user.id))
 			liveIsBotAdmin = botP?.admin === 'admin' || botP?.admin === 'superadmin'
 		} catch (e) {
-			// metadata gagal → anggap bukan admin
 			liveIsAdmin = false
 			liveIsBotAdmin = false
 		}
 	}
-	// Gunakan liveIsAdmin, bukan isAdmin dari handler (yang bisa basi)
 	var canManageGroup = m.isGroup && (liveIsAdmin || isOwner)
 
-	// FIX: helper untuk fitur grup — WAJIB grup, dan WAJIB admin/owner live
 	var requireGroupAdmin = () => {
 		if (!m.isGroup) { global.dfail('group', m, conn); throw false }
 		if (!canManageGroup) { global.dfail('admin', m, conn); throw false }
 	}
 
-	// FIX: helper untuk fitur kick — disable HANYA owner
 	var requireOwnerToDisable = () => {
 		if (!isEnable && !isOwner) throw 'Hanya owner yang bisa mematikan fitur ini'
 	}
 
-	// FIX: set _enabledBy saat enable
 	var setFlag = (key) => {
 		chat[key] = isEnable
 		if (isEnable) chat[key + '_enabledBy'] = m.sender
 		else delete chat[key + '_enabledBy']
 	}
-
-	console.log('[enable]', { type, isEnable, chat: m.chat, liveIsAdmin, isOwner })
 
 	switch (type) {
 		case 'welcome':
@@ -208,23 +199,9 @@ var handler = async (m, {
 		default:
 			if (!/[01]/.test(command)) return m.reply(`
 List option:
-| welcome
-| autosticker
-| simi
-| antilink
-| antiswgrup
-| public
-| antiflood
-| antimedia
-| antitagsw
-| antikudeta (owner-only disable)
-| antihidetag (owner-only disable)
-| antifakeadmin (owner-only disable)
-| antiphishing (owner-only disable)
-| antiviruslink (owner-only disable)
-| antispamcall (owner-only disable)
-| antiforceclose (owner-only disable)
-| antimetaai (owner-only disable)
+| welcome | autosticker | simi | antilink | antiswgrup | public
+| antiflood | antimedia | antitagsw | antikudeta | antihidetag | antifakeadmin
+| antiphishing | antiviruslink | antispamcall | antiforceclose | antimetaai
 Contoh:
 ${usedPrefix}enable welcome
 ${usedPrefix}disable welcome
@@ -232,11 +209,16 @@ ${usedPrefix}disable welcome
 			throw false
 	}
 
-	m.reply(`
+	// FIX: Bungkus dengan try/catch agar bot tidak crash jika WhatsApp Rate Limit (429)
+	try {
+		await m.reply(`
 *${type}* berhasil di *${isEnable ? 'nyala' : 'mati'}*kan ${isAll ? 'untuk bot ini' : isUser ? '' : 'untuk chat ini'}
 
 _Fitur keamanan oleh Benniismael_
 `.trim())
+	} catch (e) {
+		console.error('[enable] Gagal kirim pesan (Mungkin Rate Limit):', e.message)
+	}
 }
 
 handler.help = ['en', 'dis'].map(v => v + 'able *option*')
