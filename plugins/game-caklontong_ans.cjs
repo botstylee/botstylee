@@ -1,7 +1,9 @@
 const similarity = require('similarity');
 const threshold = 0.72
 
-export async function before(m) {
+let handler = m => m
+
+handler.before = async function(m) { // FIX: Ganti export function ke handler.before
     let id = m.chat
     if (!m.quoted || !m.quoted.fromMe || !m.quoted.isBaileys || !m.text || !/Ketik.*calo/i.test(m.quoted.text) || /.*(calo|bantuan)/i.test(m.text))
         return !0
@@ -26,4 +28,6 @@ export async function before(m) {
     }
     return !0
 }
-export const exp = 0
+
+handler.exp = 0 // FIX: Ubah export const exp menjadi handler.exp
+module.exports = handler
