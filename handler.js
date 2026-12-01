@@ -1099,7 +1099,7 @@ export async function handler(chatUpdate) {
 /**
  * Handle groups participants update
  * @this {import('./lib/connection').Socket}
- * @param {import('@adiwajshing/baileys').BaileysEventMap<unknown>['group-participants.update']} groupsUpdate 
+ * @param {import('@whiskeysockets/baileys').BaileysEventMap<unknown>['group-participants.update']} groupsUpdate 
  */
 export async function participantsUpdate({
 	id,
@@ -1157,7 +1157,7 @@ export async function participantsUpdate({
 /**
  * Handle groups update
  * @this {import('./lib/connection').Socket}
- * @param {import('@adiwajshing/baileys').BaileysEventMap<unknown>['groups.update']} groupsUpdate 
+ * @param {import('@whiskeysockets/baileys').BaileysEventMap<unknown>['groups.update']} groupsUpdate 
  */
 export async function groupsUpdate(groupsUpdate) {
 	log({
@@ -1186,7 +1186,7 @@ export async function groupsUpdate(groupsUpdate) {
 
 /**
  * @this {import('./lib/connection').Socket}
- * @param {import('@adiwajshing/baileys').BaileysEventMap<unknown>['messages.delete']} message 
+ * @param {import('@whiskeysockets/baileys').BaileysEventMap<unknown>['messages.delete']} message 
  */
 export async function deleteUpdate(message) {
 	log(message)
