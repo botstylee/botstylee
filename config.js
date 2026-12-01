@@ -1,13 +1,13 @@
-import fs, {
-	watchFile,
-	unwatchFile
-} from 'fs'
-import { fileTypeFromBuffer, fileTypeStream } from 'file-type'
+import fs, { watchFile, unwatchFile } from 'fs'
+// FIX: file-type v16 tidak support named export ESM
+import fileType from 'file-type'
+const { fileTypeFromBuffer, fileTypeStream } = fileType
+
 import chalk from 'chalk'
 import { fileURLToPath } from 'url'
 import moment from 'moment-timezone'
 import md5 from 'md5'
-import axios from 'axios' // FIX: import axios agar getbuffer tidak bergantung global
+import axios from 'axios' // FIX: import axios langsung
 import { protoType, serialize } from './lib/simple.js'
 
 protoType()
@@ -15,12 +15,7 @@ global.moment = moment
 
 /*============= WAKTU =============*/
 global.owner = [
-	//	['6281234288573'],
-	//['+62...'],
-	//['212706611366'],
-	//['6282256080304'],
 	['62895368900456', 'Benniismael', false]
-	// [number, dia creator/owner?, dia developer?]
 ] // Put your number here
 global.mods = [] // Want some help?
 global.prems = [] // Premium user has unlimited limit
@@ -30,7 +25,7 @@ global.author = 'BENNIISMAEL & GHOST'
 global.wm = 'BOTSTYLEE'
 global.no_wallet = ''
 global.nomorown = '' // FIX: kosongkan agar tidak mentions '0@s.whatsapp.net'
-global.titlebot = `⫹⫺ RPG BOT Whatsapp | By ${global.author}` // FIX: pakai global.author agar tidak ReferenceError
+global.titlebot = `⫹⫺ RPG BOT Whatsapp | By ${global.author}` // FIX: pakai global.author
 
 // FIX: guard file agar tidak crash saat startup jika file belum ada
 global.profil = fs.existsSync('./src/profil.jpg') ? fs.readFileSync('./src/profil.jpg') : Buffer.alloc(0)
@@ -136,10 +131,7 @@ global.rpg = {
 	},
 	role(level) {
 		level = parseInt(level)
-		if (isNaN(level)) return {
-			name: '',
-			level: ''
-		}
+		if (isNaN(level)) return { name: '', level: '' }
 		var role = [
 			{ name: 'Warrior V', level: 0 },
 			{ name: 'Warrior IV', level: 4 },
@@ -440,13 +432,10 @@ function calculateProfit(originalPrice, profitPercentage) {
 	}
 	var profitAmount = (originalPrice * profitPercentage) / 100
 	var totalPrice = originalPrice + profitAmount
-	return {
-		profitAmount: profitAmount,
-		totalPrice: totalPrice
-	}
+	return { profitAmount: profitAmount, totalPrice: totalPrice }
 }
 
-// FIX: pakai axios yang sudah di-import, tidak bergantung global.axios
+// FIX: pakai axios yang sudah di-import
 global.getbuffer = async function getBuffer(url, options) {
 	try {
 		options ? options : {}
@@ -474,7 +463,7 @@ watchFile(file, () => {
 	import(`${file}?update=${Date.now()}`)
 })
 
-// FIX: tiny() dihapus, pakai string biasa agar tidak ReferenceError
+// FIX: tiny() dihapus, pakai string biasa
 function ucapan() {
 	var time = moment.tz('Asia/Jakarta').format('HH')
 	var res = 'Selamat pagi '
@@ -485,7 +474,6 @@ function ucapan() {
 	return res
 }
 
-// Message filter
 var usedCommandRecently = new Set()
 
 global.isFiltered = (from) => {
