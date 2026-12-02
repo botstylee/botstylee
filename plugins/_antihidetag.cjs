@@ -4,20 +4,13 @@ handler.all = async function (m) {
 	if (m.isBaileys || m.fromMe) return
 	if (!m.chat?.endsWith('@g.us')) return
 
-	// === [BOTSTYLEE] Created by Benniismael ===
-	// === https://github.com/botstylee/botstylee ===
-	// === Dilarang menghapus atau mengklaim sebagai milik sendiri ===
-	const _sig = 'Benniismael@botstylee'
-
 	var chat = db.data.chats[m.chat] || {}
 	if (!chat.antiHidetag) return
 
 	var meta
-	try {
-		meta = await this.groupMetadata(m.chat)
-	} catch (e) { return }
+	try { meta = await this.groupMetadata(m.chat) } catch (e) { return }
 
-	// FIX: guard enabler harus admin saat ini
+	// Guard: enabler harus admin
 	if (chat.antiHidetag_enabledBy) {
 		var enabler = meta.participants.find(p => p.id === chat.antiHidetag_enabledBy)
 		var enablerIsAdmin = enabler?.admin === 'admin' || enabler?.admin === 'superadmin'
@@ -31,6 +24,8 @@ handler.all = async function (m) {
 
 	var mentions = m.mentionedJid || []
 	var text = m.text || ''
+
+	// Deteksi hidetag: mention > 10 orang tanpa teks @
 	if (!(mentions.length > 10 && !text.includes('@'))) return
 
 	var sender = m.sender
@@ -41,16 +36,18 @@ handler.all = async function (m) {
 
 	try { await this.sendMessage(m.chat, { delete: m.key }) } catch (e) {}
 
-	try {
-		var bot = meta.participants.find(p => p.id === (this.user.jid || this.user.id))
-		var isBotAdmin = bot?.admin === 'admin' || bot?.admin === 'superadmin'
-		if (isBotAdmin) {
+	var bot = meta.participants.find(p => p.id === (this.user.jid || this.user.id))
+	var isBotAdmin = bot?.admin === 'admin' || bot?.admin === 'superadmin'
+	var kicked = false
+	if (isBotAdmin) {
+		try {
 			await this.groupParticipantsUpdate(m.chat, [sender], 'remove')
-		}
-	} catch (e) {}
+			kicked = true
+		} catch (e) {}
+	}
 
 	await this.sendMessage(m.chat, {
-		text: `🚨 *HIDETAG TERDETEKSI* 🚨\n\n@${sender.split('@')[0]} telah ditendang karena hidetag.\n\n_Fitur keamanan oleh Benniismael_`,
+		text: `🚨 *HIDETAG TERDETEKSI* 🚨\n\n@${sender.split('@')[0]} ${kicked ? 'telah ditendang' : 'terdeteksi'} karena hidetag.\n\n_Fitur keamanan oleh Benniismael_`,
 		mentions: [sender]
 	})
 }
