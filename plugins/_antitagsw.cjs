@@ -3,17 +3,11 @@ var handler = m => m
 handler.all = async function (m) {
 	if (m.isBaileys || m.fromMe) return
 
-	// === [BOTSTYLEE] Created by Benniismael ===
-	// === https://github.com/botstylee/botstylee ===
-	// === Dilarang menghapus atau mengklaim sebagai milik sendiri ===
-	const _sig = 'Benniismael@botstylee'
-
 	var chat = db.data.chats[m.chat] || {}
 	if (!chat.antiTagSW) return
 
 	if (m.chat !== 'status@broadcast' && m.key?.remoteJid !== 'status@broadcast') return
 
-	// FIX: guard enabler harus admin saat ini (per grup yang di-tag)
 	var mentions = m.mentionedJid || []
 	if (!mentions.length) return
 
@@ -24,7 +18,6 @@ handler.all = async function (m) {
 		try {
 			var meta = await this.groupMetadata(groupJid)
 
-			// FIX: guard enabler grup tsb
 			var chatG = db.data.chats[groupJid] || {}
 			if (chatG.antiTagSW_enabledBy) {
 				var enabler = meta.participants.find(p => p.id === chatG.antiTagSW_enabledBy)
@@ -32,7 +25,6 @@ handler.all = async function (m) {
 				if (!enablerIsAdmin) continue
 			}
 
-			// FIX: jangan warning kalau sender admin grup tsb
 			var participant = meta.participants.find(p => p.id === m.sender)
 			var isAdmin = participant?.admin === 'admin' || participant?.admin === 'superadmin'
 			if (isAdmin) continue
