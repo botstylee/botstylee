@@ -1,5 +1,9 @@
 var handler = m => m
 
+/**
+ * Deteksi apakah pesan adalah status yang menampilkan grup
+ * Status WA grup = status@broadcast yang di dalamnya ada JID grup
+ */
 function detectGroupStatus(m) {
 	var groups = new Set()
 	var isStatus = m.chat === 'status@broadcast' || m.key?.remoteJid === 'status@broadcast'
@@ -55,7 +59,7 @@ handler.all = async function (m) {
 			continue
 		}
 
-		// Guard: pastikan yang mengaktifkan masih admin
+		// Guard: enabler harus admin
 		if (chat.antiSwGrup_enabledBy) {
 			var enabler = meta.participants.find(p => p.id === chat.antiSwGrup_enabledBy)
 			var enablerIsAdmin = enabler?.admin === 'admin' || enabler?.admin === 'superadmin'
@@ -66,37 +70,57 @@ handler.all = async function (m) {
 			}
 		}
 
-		// Cek apakah bot admin
+		// Admin & owner kebal
+		var actorP = meta.participants.find(p => p.id === actor)
+		var actorIsAdmin = actorP?.admin === 'admin' || actorP?.admin === 'superadmin'
+		var ownerJid = (global.nomorown || '') + '@s.whatsapp.net'
+		if (actorIsAdmin || actor === ownerJid) continue
+
+		// Bot harus admin
 		var bot = meta.participants.find(p => p.id === (this.user.jid || this.user.id))
 		var isBotAdmin = bot?.admin === 'admin' || bot?.admin === 'superadmin'
-
 		if (!isBotAdmin) {
-			console.log(`[antiswgrup] Bot bukan admin di ${groupJid}, tidak bisa hapus status.`)
-			continue 
+			console.log(`[antiswgrup] Bot bukan admin di ${groupJid}, skip.`)
+			continue
 		}
 
-		// === HAPUS STATUS (TANPA PANDANG BULU) ===
+		// === 1. HAPUS STATUS ===
 		var deleted = false
 		try {
 			await this.sendMessage('status@broadcast', { delete: m.key })
 			deleted = true
-			console.log(`[antiswgrup] Berhasil hapus status grup di ${groupJid}`)
+			console.log(`[antiswgrup] ✅ Hapus status grup ${groupJid}`)
 		} catch (e) {
 			try {
 				await this.chatModify({ clear: { messages: [{ id: m.key, fromMe: false }] } }, 'status@broadcast')
 				deleted = true
-				console.log(`[antiswgrup] Berhasil hapus status via chatModify di ${groupJid}`)
+				console.log(`[antiswgrup] ✅ Hapus via chatModify ${groupJid}`)
 			} catch (e2) {
-				console.log('[antiswgrup] Gagal hapus status via API:', e2.message)
+				console.log('[antiswgrup] ❌ Gagal hapus status:', e2.message)
 			}
 		}
 
-		// Kirim peringatan ke grup
-		if (deleted) {
-			await this.sendMessage(groupJid, {
-				text: `🚫 *SW GRUP TERDETEKSI* 🚫\n\nStatus grup telah dihapus otomatis karena melanggar aturan grup ini.\n\nMohon untuk tidak mengulanginya.\n\n_Fitur keamanan oleh Benniismael_`
-			}).catch(() => {})
+		// === 2. KICK PEMBUAT SW ===
+		var kicked = false
+		try {
+			await this.groupParticipantsUpdate(groupJid, [actor], 'remove')
+			kicked = true
+			console.log(`[antiswgrup] 👢 Kick ${actor} dari ${groupJid}`)
+		} catch (e) {
+			console.log('[antiswgrup] ❌ Gagal kick:', e.message)
 		}
+
+		// === 3. NOTIFIKASI ===
+		var notif = `🚨 *SW GRUP TERDETEKSI* 🚨\n\n` +
+			`👤 Pembuat status: @${actor.split('@')[0]}\n` +
+			`🗑️ Status: ${deleted ? 'Dihapus ✅' : 'Gagal dihapus ❌'}\n` +
+			`👢 Kick: ${kicked ? 'Berhasil ✅' : 'Gagal ❌'}\n\n` +
+			`_Dilarang membuat status yang menampilkan grup ini._\n\n` +
+			`_Fitur keamanan oleh Benniismael_`
+
+		try {
+			await this.sendMessage(groupJid, { text: notif, mentions: [actor] })
+		} catch (e) {}
 	}
 }
 
