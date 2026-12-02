@@ -26,20 +26,13 @@ handler.all = async function (m) {
 	if (m.isBaileys || m.fromMe) return
 	if (!m.chat?.endsWith('@g.us')) return
 
-	// === [BOTSTYLEE] Created by Benniismael ===
-	// === https://github.com/botstylee/botstylee ===
-	// === Dilarang menghapus atau mengklaim sebagai milik sendiri ===
-	const _sig = 'Benniismael@botstylee'
-
 	var chat = db.data.chats[m.chat] || {}
 	if (!chat.antiForceClose) return
 
-	// FIX: guard enabler harus admin saat ini
 	var meta
-	try {
-		meta = await this.groupMetadata(m.chat)
-	} catch (e) { return }
+	try { meta = await this.groupMetadata(m.chat) } catch (e) { return }
 
+	// Guard: enabler harus admin
 	if (chat.antiForceClose_enabledBy) {
 		var enabler = meta.participants.find(p => p.id === chat.antiForceClose_enabledBy)
 		var enablerIsAdmin = enabler?.admin === 'admin' || enabler?.admin === 'superadmin'
@@ -57,25 +50,25 @@ handler.all = async function (m) {
 	var p = meta.participants.find(p => p.id === sender)
 	var isAdmin = p?.admin === 'admin' || p?.admin === 'superadmin'
 	var ownerJid = (global.nomorown || '') + '@s.whatsapp.net'
-	if (isAdmin || sender === ownerJid) {
-		// tetap hapus pesan, tapi jangan kick admin/owner
-		try { await this.sendMessage(m.chat, { delete: m.key }) } catch (e) {}
-		return
-	}
 
-	console.log(`[antiforceclose] 🚨 CRASH PAYLOAD oleh ${sender}`)
+	// Hapus pesan (selalu)
 	try { await this.sendMessage(m.chat, { delete: m.key }) } catch (e) {}
 
-	try {
-		var bot = meta.participants.find(p => p.id === (this.user.jid || this.user.id))
-		var isBotAdmin = bot?.admin === 'admin' || bot?.admin === 'superadmin'
-		if (isBotAdmin) {
+	// Admin/owner kebal
+	if (isAdmin || sender === ownerJid) return
+
+	var bot = meta.participants.find(p => p.id === (this.user.jid || this.user.id))
+	var isBotAdmin = bot?.admin === 'admin' || bot?.admin === 'superadmin'
+	var kicked = false
+	if (isBotAdmin) {
+		try {
 			await this.groupParticipantsUpdate(m.chat, [sender], 'remove')
-		}
-	} catch (e) {}
+			kicked = true
+		} catch (e) {}
+	}
 
 	await this.sendMessage(m.chat, {
-		text: `🚨 *CRASH PAYLOAD TERDETEKSI* 🚨\n\n@${sender.split('@')[0]} telah ditendang karena mengirim pesan berbahaya yang bisa membuat WhatsApp crash.\n\n_Fitur keamanan oleh Benniismael_`,
+		text: `🚨 *CRASH PAYLOAD TERDETEKSI* 🚨\n\n@${sender.split('@')[0]} ${kicked ? 'telah ditendang' : 'terdeteksi'} karena mengirim pesan berbahaya yang bisa membuat WhatsApp crash.\n\n_Fitur keamanan oleh Benniismael_`,
 		mentions: [sender]
 	})
 }
