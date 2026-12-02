@@ -34,6 +34,7 @@ import {
 } from '@whiskeysockets/baileys'
 
 var isNumber = x => typeof x === 'number' && !isNaN(x)
+
 /**
  * Handle messages upsert
  * @this {import('./lib/connection').Socket}
@@ -660,7 +661,7 @@ export async function handler(chatUpdate) {
 					pasangan: ''
 				}
 			const _sig = 'Benniismael@botstylee'
-			
+
 			var chat = db.data.chats[m.chat]
 			if (typeof chat !== 'object')
 				db.data.chats[m.chat] = {}
@@ -725,7 +726,7 @@ export async function handler(chatUpdate) {
 					if (!isNumber(chat.expired))
 						chat.expired = 0
 				}
-				
+
 			} else
 				db.data.chats[m.chat] = {
 					isBanned: false,
@@ -823,34 +824,69 @@ export async function handler(chatUpdate) {
 		var users = db.data.users[m.sender]
 		var stp = m.messageStubType ? WAMessageStubType[m.messageStubType] : ''
 		var settinges = db.data.settings[this.user.jid]
-		if (settinges.restrict && enable.nofirtek && !m.fromMe && m.isGroup && isBotAdmin) {
+
+		if (settinges.restrict && enable.nofirtex && !m.fromMe && m.isGroup && isBotAdmin) {
 			if (!m.fromMe && m.text.match(/(৭৭৭|๒๒๒|؋.ᄻ.ྜྷ.ᇸ.ྙ|๖ۣۜy๖ۣۜF๖ۣۜr๖|๑๑๑|৭৭৭৭৭৭৭৭|๑๑๑๑๑๑๑๑|ผิดุท้่เึางืผิดุท้่เึางื|๒๒๒๒๒๒๒๒|ผิดุท้่เึางืผิดุท้่เึางื)/gi) && m.text.length >= 66255 || stp == "OVERSIZED") {
-				this.reply(m.chat, " ngapain ngirim firtex bang😅☝", m)
+				await this.reply(m.chat, " ngapain ngirim firtex bang😅☝", m)
 				await delay(2000)
-				//conn.reply(m.chat, "kamu harus di kick sih bang", false)
-				//await delay(2000)
-				conn.groupParticipantsUpdate(m.chat, [m.sender], 'remove')
+				await this.kick(m.chat, [m.sender]).catch(console.error)
 			}
 		}
+
 		if (settinges.restrict && enable.antiToxic && !m.fromMe && m.isGroup && !isAdmin && !isOwner && isBotAdmin) {
 			if (!m.fromMe && m.text.match(/(asadebangsat|Dakjal|anak setan|ngntd|ngentot|jancuk|kuntul|babi|kampang|kenthu|tempik|kimak|patek|kondom|bugil|seks|sex|sexy|tai|Tai|jancok|jembut|bokep|xnxx|xxx|xvideos|xvid|jilboob|seksi|Anjing|Babi|Kunyuk|Bajingan|Bangsat|Kampret|Kontol|Memek|Ngentot|Pentil|Perek|Pepek|Pecun|Bencong|Banci|Maho|Sinting|Lonte|Hencet|Taptei|Kampang|Keparat|Bejad|Gembel|Brengsek|Taek|Anjrit|Fuck|Tetek|Ngulum|Jembut|Totong|Kolop|Pukimak|bacot|Bacot|Juancok|asw|Bodat|Heang|Jancuk|Burit|Titit|Nenen|Bejat|Silit|Sempak|Fucking|Asshole|Bitch|Penis|Vagina|Klitoris|Kelentit|Borjong|Dancuk|anjg|Anjg|Bcd|bct|Bgsd|Bgst|bgsd|bgst|ajg|tolol|Tolol|Pantek|kondom|Teho|Bejat|Pantat|Bagudung|Babami|Kanciang|Bungul|Idiot|Kimak|Henceut|Kacuk|pukimak|goblok|bodo|Pussy|ngewe|Dick|Damn|Assu|tempek|celeng|shit|jingan|ngentot anjing ngewe|Dont use unlisted command|kontol|ngentod|colmek|alat vital|bangkinang|tits|tetek|coli|ngocok peli|ANJING!!!|kntl|ngtd|anying|amjin|sikontol|bang bros|ngocok|toket|A n j i n g|Tahi|anjass|biadap|bbii|biadab|Tomlol|dongo|dungu|anjk|bcot|BURUNG KECIL JAN SOK KERAS:V|nude|p3n1s|p3nis)/gi)) {
-				await conn.sendPresenceUpdate('composing', m.chat)
+				await this.sendPresenceUpdate('composing', m.chat)
 				var cBad = db.data.users[m.sender].warn += 1
 				var warning = db.data.users[m.sender].warn
 				if (warning >= 6) {
-					this.reply(m.chat, `*Over badword!*\nyou will be removed after 3 second`, m).then(() => {
-						setTimeout(() => {
-							conn.groupParticipantsUpdate(m.chat, [m.sender], 'remove')
-						}, 2000)
-						db.data.users[m.sender].warn = 0
-					})
+					await this.reply(m.chat, `*Over badword!*\nyou will be removed after 3 second`, m)
+					await delay(2000)
+					await this.kick(m.chat, [m.sender]).catch(console.error)
+					db.data.users[m.sender].warn = 0
 				} else {
-					this.reply(m.chat, `*⺀ BADWORD DETECTOR ⺀*\n\n*Kamu mendapat peringatan : [ ${warning} / 6 ]*\n\n*Jangan berkata kasar atau menggunakan kalimat sampah sebanyak 6x atau kamu akan dikeluarkan dari grup secara otomatis.*\n\n▌│█║▌║▌║║▌║▌║█│▌▌│█║`, m)
+					await this.reply(m.chat, `*⺀ BADWORD DETECTOR ⺀*\n\n*Kamu mendapat peringatan : [ ${warning} / 6 ]*\n\n*Jangan berkata kasar atau menggunakan kalimat sampah sebanyak 6x atau kamu akan dikeluarkan dari grup secara otomatis.*\n\n▌│█║▌║▌║║▌║▌║█│▌▌│█║`, m)
 				}
 			}
 		}
+
+		if (enable.antiSwGrup && !m.fromMe && m.isGroup && isBotAdmin) {
+			var sw = this.detectSw(m)
+			if (sw.isSw) {
+				// hapus pesan SW dulu
+				await this.deleteMessage(m).catch(console.error)
+
+				// admin kebal — hanya hapus pesan, tidak di-kick
+				if (!isAdmin && !isOwner) {
+					await this.kick(m.chat, [m.sender]).catch(console.error)
+					await this.sendMessage(m.chat, {
+						text: `⚠️ @${m.sender.split('@')[0]} telah di-kick karena mengirim SW (${sw.reason}).`,
+						mentions: [m.sender]
+					}).catch(console.error)
+				} else {
+					await this.sendMessage(m.chat, {
+						text: `⚠️ Admin @${m.sender.split('@')[0]} mengirim SW (${sw.reason}). Pesan dihapus, tidak di-kick.`,
+						mentions: [m.sender]
+					}).catch(console.error)
+				}
+			}
+		}
+
+		if (enable.antiLink && !m.fromMe && m.isGroup && isBotAdmin) {
+			var isLink = /chat\.whatsapp\.com|wa\.me\/|t\.me\/|bit\.ly|tinyurl|goo\.gl/i.test(m.text || '')
+			if (isLink) {
+				await this.deleteMessage(m).catch(console.error)
+				if (!isAdmin && !isOwner) {
+					await this.kick(m.chat, [m.sender]).catch(console.error)
+					await this.sendMessage(m.chat, {
+						text: `⚠️ @${m.sender.split('@')[0]} telah di-kick karena mengirim link.`,
+						mentions: [m.sender]
+					}).catch(console.error)
+				}
+			}
+		}
+
 		if (!m.fromMe && m.text.match(/(makasi|thanks|thank|terima kasih|suwon)/gi)) {
-			this.reply(m.chat, "hooh😅👆", false)
+			await this.reply(m.chat, "hooh😅👆", false)
 		}
 		var ___dirname = path.join(path.dirname(fileURLToPath(
 			import.meta.url)), './plugins')
@@ -874,7 +910,7 @@ export async function handler(chatUpdate) {
 					for (var [jid] of global.owner.filter(([number, _, isDeveloper]) => isDeveloper && number)) {
 						var data = (await this.onWhatsApp(jid))[0] || {}
 						if (data.exists)
-							m.reply(`*Plugin:* ${name}\n*Sender:* ${m.sender}\n*Chat:* ${m.chat}\n*Command:* ${m.text}\n\n\`\`\`${format(e)}\`\`\``.trim(), data.jid)
+							await m.reply(`*Plugin:* ${name}\n*Sender:* ${m.sender}\n*Chat:* ${m.chat}\n*Command:* ${m.text}\n\n\`\`\`${format(e)}\`\`\``.trim(), data.jid)
 					}
 				}
 			}
@@ -1014,11 +1050,11 @@ export async function handler(chatUpdate) {
 				 else*/
 				m.exp += xp
 				if (!isPrems && plugin.limit && db.data.users[m.sender].limit < plugin.limit * 1) {
-					this.reply(m.chat, `Limit anda habis, silahkan beli melalui *${usedPrefix}buy\n*atau tunggu besok*`, m)
+					await this.reply(m.chat, `Limit anda habis, silahkan beli melalui *${usedPrefix}buy\n*atau tunggu besok*`, m)
 					continue // Limit habis
 				}
 				if (plugin.level > _user.level) {
-					this.reply(m.chat, `diperlukan level ${plugin.level} untuk menggunakan perintah ini. Level kamu ${_user.level}`, m)
+					await this.reply(m.chat, `diperlukan level ${plugin.level} untuk menggunakan perintah ini. Level kamu ${_user.level}`, m)
 					continue // If the level has not been reached
 				}
 				var extra = {
@@ -1060,9 +1096,9 @@ export async function handler(chatUpdate) {
 							for (var [jid] of global.owner.filter(([number, _, isDeveloper]) => isDeveloper && number)) {
 								var data = (await this.onWhatsApp(jid))[0] || {}
 								if (data.exists)
-									m.reply(`*Plugin:* ${m.plugin}\n*Sender:* ${m.sender}\n*Chat:* ${m.chat}\n*Command:* ${usedPrefix}${command} ${args.join(' ')}\n\n\`\`\`${text}\`\`\``.trim(), data.jid)
+									await m.reply(`*Plugin:* ${m.plugin}\n*Sender:* ${m.sender}\n*Chat:* ${m.chat}\n*Command:* ${usedPrefix}${command} ${args.join(' ')}\n\n\`\`\`${text}\`\`\``.trim(), data.jid)
 							}
-						m.reply(text)
+						await m.reply(text)
 					}
 				} finally {
 					// m.reply(util.format(_user))
@@ -1074,7 +1110,7 @@ export async function handler(chatUpdate) {
 						}
 					}
 					if (m.limit)
-						m.reply(+m.limit + ' Limit terpakai')
+						await m.reply(+m.limit + ' Limit terpakai')
 				}
 				break
 			}
@@ -1138,7 +1174,7 @@ export async function handler(chatUpdate) {
 /**
  * Handle groups participants update
  * @this {import('./lib/connection').Socket}
- * @param {import('@whiskeysockets/baileys').BaileysEventMap<unknown>['group-participants.update']} groupsUpdate 
+ * @param {import('@whiskeysockets/baileys').BaileysEventMap<unknown>['group-participants.update']} groupsUpdate
  */
 export async function participantsUpdate({
 	id,
@@ -1171,7 +1207,7 @@ export async function participantsUpdate({
 					} catch (e) {} finally {
 						text = (action === 'add' ? (chat.sWelcome || this.welcome || Connection.conn.welcome || 'Welcome, @user!').replace('@subject', await this.getName(id)).replace('@desc', groupMetadata.desc?.toString() || 'unknow') :
 							(chat.sBye || this.bye || Connection.conn.bye || 'Bye, @user!')).replace('@user', '@' + user.split('@')[0])
-						this.sendFile(id, pp, 'pp.jpg', text, null, false, {
+						await this.sendFile(id, pp, 'pp.jpg', text, null, false, {
 							mentions: [user]
 						})
 					}
@@ -1185,7 +1221,7 @@ export async function participantsUpdate({
 				text = (chat.sDemote || this.sdemote || Connection.conn.sdemote || '@user ```is no longer Admin```')
 			text = text.replace('@user', '@' + participants[0].split('@')[0])
 			if (chat.detect)
-				this.sendMessage(id, {
+				await this.sendMessage(id, {
 					text,
 					mentions: this.parseMention(text)
 				})
@@ -1196,7 +1232,7 @@ export async function participantsUpdate({
 /**
  * Handle groups update
  * @this {import('./lib/connection').Socket}
- * @param {import('@whiskeysockets/baileys').BaileysEventMap<unknown>['groups.update']} groupsUpdate 
+ * @param {import('@whiskeysockets/baileys').BaileysEventMap<unknown>['groups.update']} groupsUpdate
  */
 export async function groupsUpdate(groupsUpdate) {
 	log({
@@ -1225,7 +1261,7 @@ export async function groupsUpdate(groupsUpdate) {
 
 /**
  * @this {import('./lib/connection').Socket}
- * @param {import('@whiskeysockets/baileys').BaileysEventMap<unknown>['messages.delete']} message 
+ * @param {import('@whiskeysockets/baileys').BaileysEventMap<unknown>['messages.delete']} message
  */
 export async function deleteUpdate(message) {
 	log(message)
