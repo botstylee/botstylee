@@ -1,6 +1,5 @@
 var handler = m => m
 
-// === KONFIGURASI ===
 var CONFIG = {
 	maxTextLength: 2000,
 	maxMentions: 20,
@@ -9,7 +8,7 @@ var CONFIG = {
 	burstWindowMs: 10000,
 	burstThreshold: 3,
 	autoKick: true,
-	autoBlock: false,          // FIX: default false, terlalu agresif kalau true
+	autoBlock: false,
 	revokeForEveryone: true,
 	notifyOwner: true,
 	dropRequestId: true
@@ -24,12 +23,10 @@ setInterval(() => {
 	}
 }, 60000).unref()
 
-// === DETEKSI STRUKTURAL ===
 function analyzePayload(m) {
 	var msg = m.message
 	if (!msg) return null
 
-	// FIX: requestId di 7.x ada di m.key.requestId atau msg.protocolMessage.requestId
 	if (CONFIG.dropRequestId && (m.key?.requestId || msg.protocolMessage?.requestId)) {
 		return { reason: 'spoofed_upsert_requestId', severity: 'critical', spoofed: true }
 	}
@@ -91,9 +88,6 @@ async function neutralize(conn, m, det, isBurst) {
 	var sender = m.sender
 	var level = isBurst ? 'BURST' : det.severity.toUpperCase()
 
-	console.log(`[antivirus] 🚨 ${level} | ${det.reason} | ${sender} | ${m.chat}`)
-
-	// FIX: cek admin/owner dulu, jangan kick/block mereka
 	var isSenderAdmin = false
 	var meta = null
 	if (isGroup) {
@@ -109,9 +103,9 @@ async function neutralize(conn, m, det, isBurst) {
 	// 1. Hapus pesan (selalu)
 	try {
 		await conn.sendMessage(m.chat, { delete: m.key })
-	} catch (e) { console.error('[antivirus] delete fail:', e.message) }
+	} catch (e) {}
 
-	// FIX: admin/owner tidak di-kick, tidak di-block
+	// Admin/owner kebal
 	if (isSenderAdmin || isOwner) {
 		console.log(`[antivirus] ⚠️ skip kick/block ${sender} karena admin/owner`)
 		return
@@ -126,15 +120,14 @@ async function neutralize(conn, m, det, isBurst) {
 				await conn.groupParticipantsUpdate(m.chat, [sender], 'remove')
 				console.log(`[antivirus] 👢 kick: ${sender}`)
 			}
-		} catch (e) { console.error('[antivirus] kick fail:', e.message) }
+		} catch (e) {}
 	}
 
-	// FIX: block hanya untuk severity critical + autoBlock aktif + bukan spoofed
+	// 3. Block
 	if (CONFIG.autoBlock && det.severity === 'critical' && !m.key.fromMe && sender && !det.spoofed) {
 		try {
 			await conn.updateBlockStatus(sender, 'block')
-			console.log(`[antivirus] 🚫 block: ${sender}`)
-		} catch (e) { console.error('[antivirus] block fail:', e.message) }
+		} catch (e) {}
 	}
 
 	// 4. Notif owner
@@ -143,20 +136,17 @@ async function neutralize(conn, m, det, isBurst) {
 		if (owner) {
 			try {
 				await conn.sendMessage(owner + '@s.whatsapp.net', {
-					text: `🛡️ *ANTIVIRUS*\nChat: ${m.chat}\nDari: ${sender}\nAlasan: ${det.reason}\nLevel: ${level}\nTindakan: Hapus + ${CONFIG.autoKick ? 'Kick' : '-'} + ${CONFIG.autoBlock && det.severity === 'critical' ? 'Block' : '-'}`
+					text: `🛡️ *ANTIVIRUS*\nChat: ${m.chat}\nDari: ${sender}\nAlasan: ${det.reason}\nLevel: ${level}`
 				})
 			} catch {}
 		}
 	}
 }
 
-// === HANDLER UTAMA ===
 handler.all = async function (m) {
 	if (m.key?.fromMe || !m.message) return
-
 	var det = analyzePayload(m)
 	if (!det) return
-
 	var isBurst = checkBurst(m.sender)
 	await neutralize(this, m, det, isBurst)
 }
