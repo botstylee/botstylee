@@ -8,9 +8,6 @@ var handler = async (m, {
 	isROwner,
 	isPrems
 }) => {
-	// === [BOTSTYLEE] Created by Benniismael ===
-	const _sig = 'Benniismael@botstylee'
-
 	var isEnable = /true|enable|(turn)?on|1/i.test(command)
 	var type = (args[0] || '').toLowerCase()
 	var isAll = false
@@ -28,7 +25,7 @@ var handler = async (m, {
 	if (!db.data.users[m.sender]) db.data.users[m.sender] = {}
 	var user = db.data.users[m.sender]
 
-	// FIX: verifikasi ulang isAdmin via groupMetadata live (hindari cache basi)
+	// Verifikasi ulang isAdmin via groupMetadata live
 	var liveIsAdmin = false
 	var liveIsBotAdmin = false
 	if (m.isGroup) {
@@ -85,8 +82,10 @@ var handler = async (m, {
 			setFlag('simi')
 			break
 
+		// === FITUR DENGAN KICK ===
 		case 'antilink':
 			requireGroupAdmin()
+			requireOwnerToDisable()
 			if (chat.antiLink && isEnable) throw 'antiLink telah aktif di chat ini'
 			if (!chat.antiLink && isEnable === false) throw 'antiLink belum aktif di chat ini'
 			setFlag('antiLink')
@@ -96,42 +95,12 @@ var handler = async (m, {
 		case 'antisw':
 		case 'antiswgroup':
 			requireGroupAdmin()
+			requireOwnerToDisable()
 			if (chat.antiSwGrup && isEnable) throw 'antiSwGrup telah aktif di chat ini'
 			if (!chat.antiSwGrup && isEnable === false) throw 'antiSwGrup belum aktif di chat ini'
 			setFlag('antiSwGrup')
 			break
 
-		case 'public':
-			isAll = true
-			if (!isROwner) { global.dfail('rowner', m, conn); throw false }
-			if (!bot.self && isEnable) throw 'public telah diaktifkan pada bot ini.'
-			if (bot.self && isEnable === false) throw 'public telah dimatikan pada bot ini.'
-			bot.self = !isEnable
-			break
-
-		// === FITUR KEAMANAN TANPA KICK ===
-		case 'antiflood':
-			requireGroupAdmin()
-			if (chat.antiFlood && isEnable) throw 'antiFlood telah aktif di chat ini'
-			if (!chat.antiFlood && isEnable === false) throw 'antiFlood belum aktif di chat ini'
-			setFlag('antiFlood')
-			break
-
-		case 'antimedia':
-			requireGroupAdmin()
-			if (chat.antiMedia && isEnable) throw 'antiMedia telah aktif di chat ini'
-			if (!chat.antiMedia && isEnable === false) throw 'antiMedia belum aktif di chat ini'
-			setFlag('antiMedia')
-			break
-
-		case 'antitagsw':
-			requireGroupAdmin()
-			if (chat.antiTagSW && isEnable) throw 'antiTagSW telah aktif di chat ini'
-			if (!chat.antiTagSW && isEnable === false) throw 'antiTagSW belum aktif di chat ini'
-			setFlag('antiTagSW')
-			break
-
-		// === FITUR KEAMANAN DENGAN KICK — disable hanya owner ===
 		case 'antikudeta':
 			requireGroupAdmin()
 			requireOwnerToDisable()
@@ -196,12 +165,60 @@ var handler = async (m, {
 			setFlag('antiMetaAI')
 			break
 
+		// === FITUR TANPA KICK ===
+		case 'antiflood':
+			requireGroupAdmin()
+			if (chat.antiFlood && isEnable) throw 'antiFlood telah aktif di chat ini'
+			if (!chat.antiFlood && isEnable === false) throw 'antiFlood belum aktif di chat ini'
+			setFlag('antiFlood')
+			break
+
+		case 'antimedia':
+			requireGroupAdmin()
+			requireOwnerToDisable()
+			if (chat.antiMedia && isEnable) throw 'antiMedia telah aktif di chat ini'
+			if (!chat.antiMedia && isEnable === false) throw 'antiMedia belum aktif di chat ini'
+			setFlag('antiMedia')
+			break
+
+		case 'antitagsw':
+			requireGroupAdmin()
+			if (chat.antiTagSW && isEnable) throw 'antiTagSW telah aktif di chat ini'
+			if (!chat.antiTagSW && isEnable === false) throw 'antiTagSW belum aktif di chat ini'
+			setFlag('antiTagSW')
+			break
+
+		case 'antispam':
+			requireGroupAdmin()
+			requireOwnerToDisable()
+			if (chat.antiSpam && isEnable) throw 'antiSpam telah aktif di chat ini'
+			if (!chat.antiSpam && isEnable === false) throw 'antiSpam belum aktif di chat ini'
+			setFlag('antiSpam')
+			break
+
+		case 'antivirus':
+			requireGroupAdmin()
+			requireOwnerToDisable()
+			if (chat.antiVirus && isEnable) throw 'antiVirus telah aktif di chat ini'
+			if (!chat.antiVirus && isEnable === false) throw 'antiVirus belum aktif di chat ini'
+			setFlag('antiVirus')
+			break
+
+		case 'public':
+			isAll = true
+			if (!isROwner) { global.dfail('rowner', m, conn); throw false }
+			if (!bot.self && isEnable) throw 'public telah diaktifkan pada bot ini.'
+			if (bot.self && isEnable === false) throw 'public telah dimatikan pada bot ini.'
+			bot.self = !isEnable
+			break
+
 		default:
 			if (!/[01]/.test(command)) return m.reply(`
 List option:
 | welcome | autosticker | simi | antilink | antiswgrup | public
 | antiflood | antimedia | antitagsw | antikudeta | antihidetag | antifakeadmin
 | antiphishing | antiviruslink | antispamcall | antiforceclose | antimetaai
+| antispam | antivirus
 Contoh:
 ${usedPrefix}enable welcome
 ${usedPrefix}disable welcome
@@ -209,7 +226,6 @@ ${usedPrefix}disable welcome
 			throw false
 	}
 
-	// FIX: Bungkus dengan try/catch agar bot tidak crash jika WhatsApp Rate Limit (429)
 	try {
 		await m.reply(`
 *${type}* berhasil di *${isEnable ? 'nyala' : 'mati'}*kan ${isAll ? 'untuk bot ini' : isUser ? '' : 'untuk chat ini'}
@@ -217,7 +233,7 @@ ${usedPrefix}disable welcome
 _Fitur keamanan oleh Benniismael_
 `.trim())
 	} catch (e) {
-		console.error('[enable] Gagal kirim pesan (Mungkin Rate Limit):', e.message)
+		console.error('[enable] Gagal kirim pesan:', e.message)
 	}
 }
 
