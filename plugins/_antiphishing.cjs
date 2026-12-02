@@ -13,20 +13,13 @@ handler.all = async function (m) {
 	if (m.isBaileys || m.fromMe) return
 	if (!m.chat?.endsWith('@g.us')) return
 
-	// === [BOTSTYLEE] Created by Benniismael ===
-	// === https://github.com/botstylee/botstylee ===
-	// === Dilarang menghapus atau mengklaim sebagai milik sendiri ===
-	const _sig = 'Benniismael@botstylee'
-
 	var chat = db.data.chats[m.chat] || {}
 	if (!chat.antiPhishing) return
 
 	var meta
-	try {
-		meta = await this.groupMetadata(m.chat)
-	} catch (e) { return }
+	try { meta = await this.groupMetadata(m.chat) } catch (e) { return }
 
-	// FIX: guard enabler harus admin saat ini
+	// Guard: enabler harus admin
 	if (chat.antiPhishing_enabledBy) {
 		var enabler = meta.participants.find(p => p.id === chat.antiPhishing_enabledBy)
 		var enablerIsAdmin = enabler?.admin === 'admin' || enabler?.admin === 'superadmin'
@@ -56,14 +49,12 @@ handler.all = async function (m) {
 	var urlRegex = /https?:\/\/[^\s]+/gi
 	var urls = text.match(urlRegex) || []
 	for (var url of urls) {
-		// SHORTENER → kick
 		if (SHORTENER.test(url)) {
 			await kickAndWarn(this, meta, m, 'URL shortener mencurigakan', true)
 			return
 		}
 		var domain = url.replace(/https?:\/\//, '').split('/')[0].toLowerCase()
 		var isWhitelisted = WHITELIST.some(w => domain === w || domain.endsWith('.' + w))
-		// FIX: domain tidak dikenal → warning saja, tidak kick
 		if (!isWhitelisted) {
 			await kickAndWarn(this, meta, m, `domain tidak dikenal (${domain})`, false)
 			return
@@ -73,23 +64,23 @@ handler.all = async function (m) {
 
 async function kickAndWarn(conn, meta, m, reason, shouldKick) {
 	var sender = m.sender
-	console.log(`[antiphishing] ${shouldKick ? '🚨' : '⚠️'} ${shouldKick ? 'PHISHING' : 'WARNING'} oleh ${sender}: ${reason}`)
-
 	try { await conn.sendMessage(m.chat, { delete: m.key }) } catch (e) {}
 
+	var kicked = false
 	if (shouldKick) {
 		try {
 			var bot = meta.participants.find(p => p.id === (conn.user.jid || conn.user.id))
 			var isBotAdmin = bot?.admin === 'admin' || bot?.admin === 'superadmin'
 			if (isBotAdmin) {
 				await conn.groupParticipantsUpdate(m.chat, [sender], 'remove')
+				kicked = true
 			}
 		} catch (e) {}
 	}
 
 	await conn.sendMessage(m.chat, {
 		text: shouldKick
-			? `🚨 *PHISHING TERDETEKSI* 🚨\n\n@${sender.split('@')[0]} telah ditendang karena: ${reason}.\n\n_Fitur keamanan oleh Benniismael_`
+			? `🚨 *PHISHING TERDETEKSI* 🚨\n\n@${sender.split('@')[0]} ${kicked ? 'telah ditendang' : 'terdeteksi'} karena: ${reason}.\n\n_Fitur keamanan oleh Benniismael_`
 			: `⚠️ *LINK MENCURIGAKAN* ⚠️\n\n@${sender.split('@')[0]}, link yang kamu kirim tidak dikenal: ${reason}.\nPesanmu dihapus. Mohon berhati-hati.\n\n_Fitur keamanan oleh Benniismael_`,
 		mentions: [sender]
 	})
