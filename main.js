@@ -23,6 +23,9 @@ import fs from 'fs'
 import cron from 'node-cron'
 import toMs from 'ms'
 
+// FIX: opts harus diambil dari Helper
+var opts = Helper.opts
+
 global.former = former
 global.fetch = fetch
 global.fs = fs
@@ -44,16 +47,29 @@ Object.assign(global, {
 	}
 })
 
-// Jangan timpa Connection.conn; simpan di global saja
-/** @type {import('./lib/connection.js').Socket} */
-global.conn = await Connection.conn
+// FIX: await Connection.conn dengan try/catch
+try {
+	/** @type {import('./lib/connection.js').Socket} */
+	global.conn = await Connection.conn
+	if (!global.conn) {
+		throw new Error('Connection.conn resolve ke undefined — cek log koneksi di atas')
+	}
+} catch (e) {
+	console.error('❌ Gagal connect ke WhatsApp:', e?.message || e)
+	console.error('Cek:')
+	console.error('  1. QR sudah discan? (kalau belum, scan dulu)')
+	console.error('  2. Folder sessions/ ada dan valid?')
+	console.error('  3. Koneksi internet OK?')
+	console.error('  4. Versi Baileys 7.x terinstall? (npm ls @whiskeysockets/baileys)')
+	process.exit(1)
+}
 global.store = Connection.store
 
 // load plugins
 loadPluginFiles(pluginFolder, pluginFilter, {
 	logger: global.conn.logger,
 	recursiveRead: true
-}).then(_ => console.log(Object.keys(plugins)))
+}).then(_ => console.log('Plugins loaded:', Object.keys(plugins).length))
 	.catch(console.error)
 
 if (db.data == null) {
@@ -173,7 +189,9 @@ _quickTest()
 	.then(() => (global.conn?.logger?.info || console.log)('Quick Test Done'))
 	.catch(console.error)
 
-setInterval(async () => {
-	var a = await clearTmp().catch(console.error)
-	console.log(a)
-}, 180000)
+// FIX: Hapus setInterval clearTmp ganda — cukup yang di dalam if (!opts['test']) di atas
+// Kalau mau tetap jalan tanpa flag, aktifkan dengan flag --autocleartmp
+// setInterval(async () => {
+// 	var a = await clearTmp().catch(console.error)
+// 	console.log(a)
+// }, 180000)
