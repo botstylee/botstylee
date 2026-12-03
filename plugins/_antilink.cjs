@@ -2,7 +2,7 @@ var handler = m => m
 
 // FIX: Regex lebih fleksibel untuk mendeteksi link grup WhatsApp
 // Mendeteksi: chat.whatsapp.com/ID, wa.me/, t.me/, bit.ly, dll.
-var linkRegex = /(?:https?:\/\/)?(?:chat\.whatsapp\.com\/[a-zA-Z0-9]+|wa\.me\/[0-9]+|t\.me\/[a-zA-Z0-9_]+|bit\.ly\/[a-zA-Z0-9]+|tinyurl\.com\/[a-zA-Z0-9]+|goo\.gl\/[a-zA-Z0-9]+)/gi
+var linkRegex = /(?:https?:\/\/)?(?:chat\.whatsapp\.com\/[a-zA-Z0-9]+|wa\.me\/[0-9]+|t\.me\/[a-zA-Z0-9_]+|bit\.ly\/[a-zA-Z0-9]+|tinyurl\.com\/[a-zA-Z0-9]+|goo\.gl\/[a-zA-Z0-9]+)/i
 
 handler.before = async function (m, {
 	conn,
@@ -15,18 +15,17 @@ handler.before = async function (m, {
 	if (m.isBaileys && m.fromMe) return true
 	if (!m.isGroup) return false
 
-	var chat = db.data.chats[m.chat] || {}
+	var chat = global.db.data.chats[m.chat] || {}
 	if (!chat.antiLink) return true
 
 	// Cek link dengan regex baru
 	var hasLink = linkRegex.test(m.text || '')
-	linkRegex.lastIndex = 0 // Reset regex state
 	if (!hasLink) return true
 
 	// Guard: enabler harus admin
 	if (chat.antiLink_enabledBy) {
 		try {
-			var enabler = participants.find(p => p.id === chat.antiLink_enabledBy)
+			var enabler = (participants || []).find(p => p.id === chat.antiLink_enabledBy)
 			var enablerIsAdmin = enabler?.admin === 'admin' || enabler?.admin === 'superadmin'
 			if (!enablerIsAdmin && !isOwner) {
 				chat.antiLink = false
@@ -37,9 +36,9 @@ handler.before = async function (m, {
 	}
 
 	// Admin & owner kebal
-	var senderP = participants.find(p => p.id === m.sender)
+	var senderP = (participants || []).find(p => p.id === m.sender)
 	var senderIsAdmin = senderP?.admin === 'admin' || senderP?.admin === 'superadmin'
-	if (senderIsAdmin || isOwner) return true
+	if (senderIsAdmin || isAdmin || isOwner) return true
 
 	// Bot harus admin untuk hapus & kick
 	if (!isBotAdmin) {
