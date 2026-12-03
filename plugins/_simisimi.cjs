@@ -1,9 +1,7 @@
-// plugins/_simisimi.cjs
 // Auto-responder SimSimi (Private & Grup) — Pakai node-simipro
 var handler = m => m
 
 var COOLDOWN_MS = 3000
-var API_TIMEOUT = 45000 // Tetap dipakai untuk timeout manual
 var MAX_RETRIES = 2
 
 var lastReply = new Map()
@@ -49,13 +47,19 @@ handler.all = async function (m) {
         if (now - last < COOLDOWN_MS) return
         lastReply.set(m.chat, now)
 
-        // === PAKAI node-simipro ===
+        // === IMPORT node-simipro (sesuai dokumentasi resmi) ===
         var simi
         try {
-            // Dynamic import biar aman di ESM
-            simi = (await import('node-simipro')).default
+            // Dynamic import untuk ESM, ambil default export
+            var simiModule = await import('node-simipro')
+            simi = simiModule.default || simiModule
         } catch (e) {
             console.error('[simisimi] Gagal import node-simipro:', e.message)
+            return
+        }
+
+        if (!simi || typeof simi.simitalk !== 'function') {
+            console.error('[simisimi] node-simipro tidak valid, simitalk tidak ditemukan')
             return
         }
 
@@ -66,16 +70,20 @@ handler.all = async function (m) {
         for (var attempt = 1; attempt <= MAX_RETRIES; attempt++) {
             try {
                 // Panggil simitalk: (teks, kode_bahasa)
-                // "id" untuk Indonesia, "en" untuk Inggris
-                var res = await simi.simitalk(m.text.trim(), "id")
+                // Dokumentasi pakai "bn", tapi coba "en" untuk Inggris
+                // "id" mungkin tidak didukung, jadi kita pakai "en" dulu
+                var res = await simi.simitalk(m.text.trim(), "en")
 
-                // Cek struktur respons: { success: true, message: "..." }
-                if (res && res.success && res.message) {
+                // Log respons mentah untuk debugging
+                console.log(`[simisimi] Raw response (attempt ${attempt}):`, JSON.stringify(res))
+
+                // Struktur respons: { success: true, message: "...", isUnknownResponse: false }
+                if (res && res.success === true && res.message) {
                     data = { answer: res.message }
                     apiSuccess = true
                     break
                 } else {
-                    console.error(`[simisimi] Respons tidak valid (Percobaan ${attempt}):`, JSON.stringify(res).slice(0, 200))
+                    console.error(`[simisimi] Respons tidak valid (Percobaan ${attempt}):`, JSON.stringify(res))
                 }
             } catch (err) {
                 console.error(`[simisimi] API Error (Percobaan ${attempt}):`, err.message)
