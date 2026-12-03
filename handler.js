@@ -850,7 +850,7 @@ export async function handler(chatUpdate) {
 		}
 
 		if (!m.fromMe && m.text.match(/(makasi|thanks|thank|terima kasih|suwon)/gi)) {
-			await coon.reply(m.chat, "hooh😅👆", false)
+			await conn.reply(m.chat, "hooh😅👆", false)
 		}
 		var ___dirname = path.join(path.dirname(fileURLToPath(
 			import.meta.url)), './plugins')
