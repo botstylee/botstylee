@@ -849,44 +849,8 @@ export async function handler(chatUpdate) {
 			}
 		}
 
-		if (enable.antiSwGrup && !m.fromMe && m.isGroup && isBotAdmin) {
-			var sw = this.detectSw(m)
-			if (sw.isSw) {
-				// hapus pesan SW dulu
-				await this.deleteMessage(m).catch(console.error)
-
-				// admin kebal — hanya hapus pesan, tidak di-kick
-				if (!isAdmin && !isOwner) {
-					await this.kick(m.chat, [m.sender]).catch(console.error)
-					await this.sendMessage(m.chat, {
-						text: `⚠️ @${m.sender.split('@')[0]} telah di-kick karena mengirim SW (${sw.reason}).`,
-						mentions: [m.sender]
-					}).catch(console.error)
-				} else {
-					await this.sendMessage(m.chat, {
-						text: `⚠️ Admin @${m.sender.split('@')[0]} mengirim SW (${sw.reason}). Pesan dihapus, tidak di-kick.`,
-						mentions: [m.sender]
-					}).catch(console.error)
-				}
-			}
-		}
-
-		if (enable.antiLink && !m.fromMe && m.isGroup && isBotAdmin) {
-			var isLink = /chat\.whatsapp\.com|wa\.me\/|t\.me\/|bit\.ly|tinyurl|goo\.gl/i.test(m.text || '')
-			if (isLink) {
-				await this.deleteMessage(m).catch(console.error)
-				if (!isAdmin && !isOwner) {
-					await this.kick(m.chat, [m.sender]).catch(console.error)
-					await this.sendMessage(m.chat, {
-						text: `⚠️ @${m.sender.split('@')[0]} telah di-kick karena mengirim link.`,
-						mentions: [m.sender]
-					}).catch(console.error)
-				}
-			}
-		}
-
 		if (!m.fromMe && m.text.match(/(makasi|thanks|thank|terima kasih|suwon)/gi)) {
-			await this.reply(m.chat, "hooh😅👆", false)
+			await coon.reply(m.chat, "hooh😅👆", false)
 		}
 		var ___dirname = path.join(path.dirname(fileURLToPath(
 			import.meta.url)), './plugins')
