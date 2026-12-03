@@ -8,7 +8,7 @@ var handler = async (m, {
 }) => {
 	if (!text) return m.reply("masukan mimpi yang ingin kamu ketahui artinya")
 	try {
-		var a = await axios.request("https://rest-beni.herokuapp.com/api/artimimpi?mimpi=" + text, {
+		var a = await axios.request("https://botstylee-ben-production.up.railway.app/api/artimimpi?mimpi=" + text, {
 			method: "GET"
 		})
 		if (a.data.status !== 200) throw "error"
