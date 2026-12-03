@@ -1,13 +1,14 @@
 // plugins/_simisimi.cjs
+// Auto-responder SimSimi (Private & Grup) — Pakai node-simipro
 var handler = m => m
 
 var COOLDOWN_MS = 3000
-var API_TIMEOUT = 45000
+var API_TIMEOUT = 45000 // Tetap dipakai untuk timeout manual
 var MAX_RETRIES = 2
 
 var lastReply = new Map()
-var chatMemory = new Map()
 
+// Bersihkan memory cooldown berkala
 setInterval(() => {
     var now = Date.now()
     for (var [chatId, time] of lastReply) {
@@ -48,37 +49,33 @@ handler.all = async function (m) {
         if (now - last < COOLDOWN_MS) return
         lastReply.set(m.chat, now)
 
-        var axios = global.axios
-        if (!axios) {
-            console.error('[simisimi] global.axios tidak tersedia')
+        // === PAKAI node-simipro ===
+        var simi
+        try {
+            // Dynamic import biar aman di ESM
+            simi = (await import('node-simipro')).default
+        } catch (e) {
+            console.error('[simisimi] Gagal import node-simipro:', e.message)
             return
-        }
-
-        var params = { action: 'chat', text: m.text.trim() }
-        var chatId = chatMemory.get(m.chat)
-        if (chatId) {
-            params.chatId = chatId
-        } else {
-            params.newChat = true
         }
 
         var data = null
         var apiSuccess = false
 
-        // Loop retry HANYA untuk API AI
+        // Loop retry untuk API SimSimi
         for (var attempt = 1; attempt <= MAX_RETRIES; attempt++) {
             try {
-                var res = await axios.get('https://api.omegatech.app/api/ai/Dola', {
-                    params,
-                    timeout: API_TIMEOUT,
-                    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
-                })
-                data = res.data?.data
-                if (data && data.answer) {
+                // Panggil simitalk: (teks, kode_bahasa)
+                // "id" untuk Indonesia, "en" untuk Inggris
+                var res = await simi.simitalk(m.text.trim(), "id")
+
+                // Cek struktur respons: { success: true, message: "..." }
+                if (res && res.success && res.message) {
+                    data = { answer: res.message }
                     apiSuccess = true
                     break
                 } else {
-                    console.error(`[simisimi] Respons kosong (Percobaan ${attempt}):`, JSON.stringify(res.data).slice(0, 200))
+                    console.error(`[simisimi] Respons tidak valid (Percobaan ${attempt}):`, JSON.stringify(res).slice(0, 200))
                 }
             } catch (err) {
                 console.error(`[simisimi] API Error (Percobaan ${attempt}):`, err.message)
@@ -86,34 +83,23 @@ handler.all = async function (m) {
             }
         }
 
-        // Jika API AI benar-benar gagal, baru laporkan error AI
+        // Jika API gagal total
         if (!apiSuccess || !data) {
-            console.error('[simisimi] Gagal mendapatkan balasan dari AI setelah retry.')
+            console.error('[simisimi] Gagal mendapatkan balasan dari SimSimi setelah retry.')
             if (isPrivate) {
-                // Di sini baru laporkan masalah AI
-                await this.sendMessage(m.chat, { text: '⚠️ _Maaf, server AI sedang sibuk atau down. Coba lagi nanti._' }, { quoted: m }).catch(() => {})
+                await this.sendMessage(m.chat, { text: '⚠️ _Maaf, server SimSimi sedang sibuk atau down. Coba lagi nanti._' }, { quoted: m }).catch(() => {})
             }
             return
         }
 
-        if (data.chatId) chatMemory.set(m.chat, data.chatId)
-
         var reply = data.answer
         if (reply && typeof reply === 'string' && reply.trim()) {
-            // === PERUBAHAN UTAMA: Jika pengiriman gagal, laporkan error Baileys, jangan salahkan AI ===
             try {
                 await this.sendMessage(m.chat, { text: reply.trim() }, { quoted: m })
             } catch (sendError) {
-                // Di sini cetak error Baileys yang sebenarnya, misalnya Connection Closed
-                console.error('[simisimi] ❌ Gagal mengirim balasan (ini masalah koneksi Baileys, bukan AI):', sendError.message)
-                // Anda bisa menambahkan logika reconnect di sini, atau beri tahu user "koneksi bermasalah"
-                // Misalnya:
-                // await m.reply('⚠️ Koneksi WhatsApp sedang bermasalah, pesan gagal dikirim.').catch(() => {})
-                
-                // Jika masih ingin mencoba m.reply sebagai fallback, bisa dibiarkan, tapi catat error-nya
-                try { await m.reply(reply.trim()) } catch (e2) {
-                    console.error('[simisimi] ❌ Fallback m.reply juga gagal:', e2.message)
-                }
+                // Error ini biasanya masalah koneksi Baileys, bukan API
+                console.error('[simisimi] ❌ Gagal mengirim balasan (masalah koneksi Baileys):', sendError.message)
+                try { await m.reply(reply.trim()) } catch (e2) {}
             }
         }
     } catch (e) {
