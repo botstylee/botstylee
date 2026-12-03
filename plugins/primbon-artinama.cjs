@@ -5,7 +5,7 @@ var handler = async (m, {
 	text
 }) => {
 	if (!text) throw `*masukan namanya...*\n*example*\n*${usedPrefix+command} benny*`
-	var a = await axios.request("https://rest-beni.herokuapp.com/api/artinama?nama=" + text, {
+	var a = await axios.request("https://botstylee-ben-production.up.railway.app/api/artinama?nama=" + text, {
 		method: "GET"
 	})
 	m.reply(`${a.data.result}`)
