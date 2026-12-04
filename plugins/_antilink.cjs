@@ -12,7 +12,6 @@ handler.before = async function (m, {
 	participants,
 	groupMetadata
 }) {
-	// Abaikan pesan dari bot sendiri
 	if (m.isBaileys && m.fromMe) return true
 	if (!m.isGroup) return false
 
@@ -23,6 +22,13 @@ handler.before = async function (m, {
 	var hasLink = linkRegex.test(m.text || '')
 	linkRegex.lastIndex = 0 // Reset state regex
 	if (!hasLink) return true
+
+	// FIX: Ambil sender dari key.participant jika m.sender undefined (kasus LID)
+	var sender = m.sender || m.key?.participant || m.participant
+	if (!sender) {
+		console.log('[antilink] ❌ Gagal mendeteksi pengirim (sender undefined)')
+		return true
+	}
 
 	// Guard: pastikan yang mengaktifkan masih admin
 	if (chat.antiLink_enabledBy) {
@@ -37,14 +43,20 @@ handler.before = async function (m, {
 		} catch (e) {}
 	}
 
-	// Admin & owner kebal
-	var senderP = participants.find(p => p.id === m.sender)
+	// Admin & owner kebal (pakai variabel sender yang sudah dipastikan ada)
+	var senderP = participants.find(p => p.id === sender)
 	var senderIsAdmin = senderP?.admin === 'admin' || senderP?.admin === 'superadmin'
-	if (senderIsAdmin || isOwner) return true
+	
+	// Jika pengirim tidak ditemukan di list participants, kita anggap member biasa
+	// KECUALI jika dia owner bot.
+	if (senderIsAdmin || isOwner) {
+		console.log(`[antilink] ${sender} adalah admin/owner, abaikan.`)
+		return true
+	}
 
 	// Bot harus admin untuk hapus & kick
 	if (!isBotAdmin) {
-		console.log('[antilink] Bot bukan admin, tidak bisa hapus/kick.')
+		console.log('[antilink] ❌ Bot bukan admin, tidak bisa hapus/kick.')
 		return true
 	}
 
@@ -53,7 +65,7 @@ handler.before = async function (m, {
 	try {
 		await conn.sendMessage(m.chat, { delete: m.key })
 		deleted = true
-		console.log('[antilink] ✅ Hapus link dari', m.sender)
+		console.log('[antilink] ✅ Hapus link dari', sender)
 	} catch (e) {
 		console.error('[antilink] ❌ Gagal hapus:', e.message)
 	}
@@ -61,9 +73,9 @@ handler.before = async function (m, {
 	// === 2. KICK PENGIRIM ===
 	var kicked = false
 	try {
-		await conn.groupParticipantsUpdate(m.chat, [m.sender], 'remove')
+		await conn.groupParticipantsUpdate(m.chat, [sender], 'remove')
 		kicked = true
-		console.log('[antilink] 👢 Kick', m.sender)
+		console.log('[antilink] 👢 Kick', sender)
 	} catch (e) {
 		console.error('[antilink] ❌ Gagal kick:', e.message)
 	}
@@ -79,12 +91,12 @@ handler.before = async function (m, {
 		`_Fitur keamanan oleh Benniismael_`
 
 	try {
-		await conn.sendMessage(m.chat, { text: notif, mentions: [m.sender] })
+		await conn.sendMessage(m.chat, { text: notif, mentions: [sender] })
 	} catch (e) {
 		console.error('[antilink] Gagal kirim notif:', e.message)
 	}
 
-	return true // Hentikan alur agar tidak lanjut ke plugin lain
+	return true
 }
 
 handler.group = true
