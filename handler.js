@@ -53,6 +53,13 @@ export async function handler(chatUpdate) {
 		m = smsg(this, m) || m
 		if (!m)
 			return
+		
+		// === TAMBAHAN CACHE MESSAGE (FIX SIMI 2X) ===
+		if (m.key?.id && m.message) {
+			Connection.cacheMessage(m.key, m.message)
+		}
+		// =============================================
+
 		m.exp = 0
 		m.limit = false
 		try {
@@ -156,7 +163,6 @@ export async function handler(chatUpdate) {
 					user.sand = 0
 				if (!isNumber(user.upgrader))
 					user.upgrader = 0
-
 
 				//chest
 				if (!isNumber(user.common))
@@ -878,34 +884,28 @@ export async function handler(chatUpdate) {
 					}
 				}
 			}
-			/*if (!opts['restrict'])
-				if (plugin.tags && plugin.tags.includes('admin')) {
-					// global.dfail('restrict', m, this)
-					continue
-				}*/
 			var strict = db.data.settings[this.user.jid].restrict
 			if (!strict) {
 				db.data.chats[m.chat].antiToxic = false
 				db.data.chats[m.chat].antiLink = false
 				if (plugin.tags && plugin.tags.includes('admin')) {
-					// global.dfail('restrict', m, this)
 					continue
 				}
 			}
 			var str2Regex = str => str.replace(/[|\\{}()[\]^$+*?.]/g, '\\$&')
 			var _prefix = plugin.customPrefix ? plugin.customPrefix : this.prefix ? this.prefix : global.prefix
-			var match = (_prefix instanceof RegExp ? // RegExp Mode?
+			var match = (_prefix instanceof RegExp ? 
 				[
 					[_prefix.exec(m.text), _prefix]
 				] :
-				Array.isArray(_prefix) ? // Array?
+				Array.isArray(_prefix) ? 
 				_prefix.map(p => {
-					var re = p instanceof RegExp ? // RegExp in Array?
+					var re = p instanceof RegExp ? 
 						p :
 						new RegExp(str2Regex(p))
 					return [re.exec(m.text), re]
 				}) :
-				typeof _prefix === 'string' ? // String?
+				typeof _prefix === 'string' ? 
 				[
 					[new RegExp(str2Regex(_prefix)).exec(m.text), new RegExp(str2Regex(_prefix))]
 				] : [
@@ -943,15 +943,15 @@ export async function handler(chatUpdate) {
 				var _args = noPrefix.trim().split` `.slice(1)
 				var text = _args.join` `
 				command = (command || '').toLowerCase()
-				var fail = plugin.fail || global.dfail // When failed
-				var isAccept = plugin.command instanceof RegExp ? // RegExp Mode?
+				var fail = plugin.fail || global.dfail
+				var isAccept = plugin.command instanceof RegExp ? 
 					plugin.command.test(command) :
-					Array.isArray(plugin.command) ? // Array?
-					plugin.command.some(cmd => cmd instanceof RegExp ? // RegExp in Array?
+					Array.isArray(plugin.command) ? 
+					plugin.command.some(cmd => cmd instanceof RegExp ? 
 						cmd.test(command) :
 						cmd === command
 					) :
-					typeof plugin.command === 'string' ? // String?
+					typeof plugin.command === 'string' ? 
 					plugin.command === command :
 					false
 
@@ -963,63 +963,60 @@ export async function handler(chatUpdate) {
 					var user = db.data.users[m.sender]
 					var settings = db.data.settings[this.user.jid]
 					if (!['owner-unbanchat.cjs', 'group-info.cjs', 'owner-exec.cjs', 'owner-exec2.cjs', 'tool-devare.cjs', 'info-runtime.cjs', 'exp-ceksn.cjs', 'exp-daftar.cjs', 'exp-my.cjs', 'exp-unreg.cjs', 'group-link.cjs', 'enable.cjs', 'user-profile.cjs'].includes(name) && chat?.isBanned)
-						return // Except this
+						return 
 					if (!['owner-unbanuser.cjs', 'user-profile.cjs', 'info-runtime.cjs'].includes(name) && user?.banned)
 						return
 					if (!['owner-unbanchat.cjs', 'user-profile.cjs', 'info-runtime.cjs', 'group-info.cjs', 'enable.cjs', 'owner-exec.cjs', 'owner-exec2.cjs'].includes(name) && settings?.pconly && m.isGroup && !isOwner)
 						return
 				}
-				if (plugin.rowner && plugin.owner && !(isROwner || isOwner)) { // Both Owner
+				if (plugin.rowner && plugin.owner && !(isROwner || isOwner)) {
 					fail('owner', m, this)
 					continue
 				}
-				if (plugin.rowner && !isROwner) { // Real Owner
+				if (plugin.rowner && !isROwner) { 
 					fail('rowner', m, this)
 					continue
 				}
-				if (plugin.owner && !isOwner) { // Number Owner
+				if (plugin.owner && !isOwner) { 
 					fail('owner', m, this)
 					continue
 				}
-				if (plugin.mods && !isMods) { // Moderator
+				if (plugin.mods && !isMods) { 
 					fail('mods', m, this)
 					continue
 				}
-				if (plugin.premium && !isPrems) { // Premium
+				if (plugin.premium && !isPrems) { 
 					fail('premium', m, this)
 					continue
 				}
-				if (plugin.group && !m.isGroup) { // Group Only
+				if (plugin.group && !m.isGroup) { 
 					fail('group', m, this)
 					continue
-				} else if (plugin.botAdmin && !isBotAdmin) { // You Admin
+				} else if (plugin.botAdmin && !isBotAdmin) { 
 					fail('botAdmin', m, this)
 					continue
-				} else if (plugin.admin && !isAdmin) { // User Admin
+				} else if (plugin.admin && !isAdmin) { 
 					fail('admin', m, this)
 					continue
 				}
-				if (plugin.private && m.isGroup) { // Private Chat Only
+				if (plugin.private && m.isGroup) { 
 					fail('private', m, this)
 					continue
 				}
-				if (plugin.register == true && _user.registered == false) { // Butuh daftar?
+				if (plugin.register == true && _user.registered == false) { 
 					fail('unreg', m, this)
 					continue
 				}
 				m.isCommand = true
-				var xp = 'exp' in plugin ? parseInt(plugin.exp) : 17 // XP Earning per command
-				/* if (xp > 200)
-				     m.reply('Ngecit -_-') // Hehehe
-				 else*/
+				var xp = 'exp' in plugin ? parseInt(plugin.exp) : 17 
 				m.exp += xp
 				if (!isPrems && plugin.limit && db.data.users[m.sender].limit < plugin.limit * 1) {
 					await this.reply(m.chat, `Limit anda habis, silahkan beli melalui *${usedPrefix}buy\n*atau tunggu besok*`, m)
-					continue // Limit habis
+					continue 
 				}
 				if (plugin.level > _user.level) {
 					await this.reply(m.chat, `diperlukan level ${plugin.level} untuk menggunakan perintah ini. Level kamu ${_user.level}`, m)
-					continue // If the level has not been reached
+					continue 
 				}
 				var extra = {
 					match,
@@ -1049,7 +1046,6 @@ export async function handler(chatUpdate) {
 					if (!isPrems)
 						m.limit = m.limit || plugin.limit || false
 				} catch (e) {
-					// Error occured
 					m.error = e
 					console.error(e)
 					if (e) {
@@ -1065,7 +1061,6 @@ export async function handler(chatUpdate) {
 						await m.reply(text)
 					}
 				} finally {
-					// m.reply(util.format(_user))
 					if (typeof plugin.after === 'function') {
 						try {
 							await plugin.after.call(this, m, extra)
@@ -1086,7 +1081,6 @@ export async function handler(chatUpdate) {
 			var id = m.id
 			this.msgqueque.unqueue(id)
 		}
-		//console.log(db.data.users[m.sender])
 		var user, stats = db.data.stats
 		if (m) {
 			if (m.sender && (user = db.data.users[m.sender])) {
@@ -1237,7 +1231,6 @@ export async function deleteUpdate(message) {
 			var chat = db.data.chats[key.remoteJid]
 			if (!chat || chat.delete) return
 
-			// if message type is conversation, convert it to extended text message because if not, it will throw an error
 			var mtype = getContentType(msg.message)
 			if (mtype === 'conversation') {
 				msg.message.extendedTextMessage = {
