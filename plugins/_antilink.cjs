@@ -1,8 +1,8 @@
+// plugins/_antilink.cjs
 var handler = m => m
 
-// FIX: Regex lebih fleksibel untuk mendeteksi link grup WhatsApp
-// Mendeteksi: chat.whatsapp.com/ID, wa.me/, t.me/, bit.ly, dll.
-var linkRegex = /(?:https?:\/\/)?(?:chat\.whatsapp\.com\/[a-zA-Z0-9]+|wa\.me\/[0-9]+|t\.me\/[a-zA-Z0-9_]+|bit\.ly\/[a-zA-Z0-9]+|tinyurl\.com\/[a-zA-Z0-9]+|goo\.gl\/[a-zA-Z0-9]+)/i
+// Regex fleksibel untuk mendeteksi link grup WhatsApp, Telegram, dan shortener umum
+var linkRegex = /(?:https?:\/\/)?(?:chat\.whatsapp\.com\/[a-zA-Z0-9]+|wa\.me\/[0-9]+|t\.me\/[a-zA-Z0-9_]+|bit\.ly\/[a-zA-Z0-9]+|tinyurl\.com\/[a-zA-Z0-9]+|goo\.gl\/[a-zA-Z0-9]+)/gi
 
 handler.before = async function (m, {
 	conn,
@@ -12,20 +12,22 @@ handler.before = async function (m, {
 	participants,
 	groupMetadata
 }) {
+	// Abaikan pesan dari bot sendiri
 	if (m.isBaileys && m.fromMe) return true
 	if (!m.isGroup) return false
 
-	var chat = global.db.data.chats[m.chat] || {}
+	var chat = db.data.chats[m.chat] || {}
 	if (!chat.antiLink) return true
 
-	// Cek link dengan regex baru
+	// Cek apakah pesan mengandung link
 	var hasLink = linkRegex.test(m.text || '')
+	linkRegex.lastIndex = 0 // Reset state regex
 	if (!hasLink) return true
 
-	// Guard: enabler harus admin
+	// Guard: pastikan yang mengaktifkan masih admin
 	if (chat.antiLink_enabledBy) {
 		try {
-			var enabler = (participants || []).find(p => p.id === chat.antiLink_enabledBy)
+			var enabler = participants.find(p => p.id === chat.antiLink_enabledBy)
 			var enablerIsAdmin = enabler?.admin === 'admin' || enabler?.admin === 'superadmin'
 			if (!enablerIsAdmin && !isOwner) {
 				chat.antiLink = false
@@ -36,9 +38,9 @@ handler.before = async function (m, {
 	}
 
 	// Admin & owner kebal
-	var senderP = (participants || []).find(p => p.id === m.sender)
+	var senderP = participants.find(p => p.id === m.sender)
 	var senderIsAdmin = senderP?.admin === 'admin' || senderP?.admin === 'superadmin'
-	if (senderIsAdmin || isAdmin || isOwner) return true
+	if (senderIsAdmin || isOwner) return true
 
 	// Bot harus admin untuk hapus & kick
 	if (!isBotAdmin) {
@@ -82,7 +84,7 @@ handler.before = async function (m, {
 		console.error('[antilink] Gagal kirim notif:', e.message)
 	}
 
-	return true
+	return true // Hentikan alur agar tidak lanjut ke plugin lain
 }
 
 handler.group = true
