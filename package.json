@@ -28,6 +28,7 @@
     "@whiskeysockets/baileys": "7.0.0-rc14",
     "@adiwajshing/keyed-db": "^0.2.4",
     "@bochilteam/scraper": "^3.0.0",
+    "@cacheable/node-cache": "^2.0.1",
     "@silent-tech-offc/ttdl": "^1.0.0",
     "@denzy-official/youtube_scraper": "^1.0.1",
     "@heavstal/api": "^2.2.0",
