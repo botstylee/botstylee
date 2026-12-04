@@ -1,118 +1,136 @@
-// Auto-responder SimSimi (Private & Grup) — Pakai node-simipro
-var handler = m => m
+const axios = require('axios');
 
-var COOLDOWN_MS = 3000
-var MAX_RETRIES = 2
+// Masukkan API Key Google Gemini kamu di sini atau atur global.geminiApiKey di config.js
+const GEMINI_API_KEY = global.geminiApiKey || 'MASUKKAN_API_KEY_GEMINI_KAMU_DI_SINI';
 
-var lastReply = new Map()
+// Menyimpan riwayat chat sementara di memori RAM (maksimal 10 putaran / 20 pesan terakhir per chat/user)
+if (!global.botstyleeSimiHistory) global.botstyleeSimiHistory = new Map();
 
-// Bersihkan memory cooldown berkala
-setInterval(() => {
-    var now = Date.now()
-    for (var [chatId, time] of lastReply) {
-        if (now - time > 60000) lastReply.delete(chatId)
+// Identitas dan pengetahuan utama tentang Botstylee
+const SYSTEM_INSTRUCTION = `
+Kamu adalah "Botstylee", asisten AI cerdas sekaligus bot WhatsApp multifungsi buatan Benni Ismael (owner/developer Botstylee, GitHub: github.com/botstylee/botstylee).
+Tugasmu adalah membalas pesan pengguna di WhatsApp secara otomatis dengan jawaban yang benar, akurat, jelas, dan gaya bahasa yang santai, ramah, serta natural seperti manusia.
+
+Informasi penting tentang Botstylee yang wajib kamu hafal dan kuasai:
+1. Nama Bot: Botstylee (WhatsApp Bot berbasis Node.js & Baileys).
+2. Pembuat / Owner: Benni Ismael (GitHub: botstylee).
+3. Fitur-fitur utama Botstylee:
+   - Downloader: Mengunduh video/audio dari TikTok, YouTube, Instagram, Facebook, dan platform lainnya.
+   - AI & Chat: Asisten pintar berbasis Gemini AI yang bisa diajak ngobrol di chat pribadi maupun grup.
+   - Tools & Converter: Pembuat stiker (sticker, brat, toimg), konversi media/teks, dan berbagai utilitas harian.
+   - Grup Management: Antilink, antivirus, welcome/leave, hidetag, kick/add, serta pengaturan fitur melalui .enable dan .disable.
+   - Game & Hiburan: Tebak-tebakan, game interaktif, dan fitur seru untuk grup.
+4. Panduan perintah: Ketik .menu untuk melihat seluruh daftar fitur dan command di Botstylee.
+5. Aturan menjawab: Jawab dengan benar, tidak ngasal, tidak mengarang fakta yang tidak kamu ketahui (jika tidak yakin atau kurang jelas, tanyakan balik atau arahkan dengan jujur), dan jangan bertele-tele kecuali user meminta penjelasan panjang atau kode.
+`.trim();
+
+let handler = (m) => m;
+
+handler.before = async function (m, { conn }) {
+    // Abaikan pesan dari bot sendiri, pesan kosong, atau status/broadcast
+    if (m.isBaileys && m.fromMe) return true;
+    if (!m.text || m.chat === 'status@broadcast') return true;
+
+    // Abaikan jika pesan adalah command bot (misal diawali . / ! #)
+    const prefixRegex = /^[.!/#]/;
+    if (prefixRegex.test(m.text.trim())) return true;
+
+    const isGroup = m.isGroup;
+    const chat = global.db.data.chats[m.chat] || {};
+
+    // Jika di grup, wajib aktifkan dulu pakai .enable simi
+    // Jika chat.simi aktif, langsung balas otomatis apa pun pesannya tanpa perlu tag atau reply
+    if (isGroup && !chat.simi) {
+        return true;
     }
-}, 60000).unref()
 
-function isCommand(text) {
-    if (!text) return false
-    var prefix = global.prefix
-    if (prefix instanceof RegExp) return prefix.test(text)
-    if (typeof prefix === 'string' && prefix.length) return text.startsWith(prefix)
-    return /^[.!#/]/.test(text)
-}
+    // Validasi API Key
+    if (!GEMINI_API_KEY || GEMINI_API_KEY === 'MASUKKAN_API_KEY_GEMINI_KAMU_DI_SINI') {
+        if (!isGroup) {
+            await m.reply('⚠️ API Key Gemini belum diatur oleh owner bot.');
+        }
+        return true;
+    }
 
-var delay = (ms) => new Promise(resolve => setTimeout(resolve, ms))
-
-handler.all = async function (m) {
     try {
-        if (m.isBaileys || !m.message || m.fromMe) return
-        if (typeof m.text !== 'string' || !m.text.trim()) return
-        if (isCommand(m.text)) return
+        // Status mengetik di WhatsApp
+        await conn.sendPresenceUpdate('composing', m.chat);
 
-        var database = global.db
-        if (!database || !database.data) return
+        const cleanText = m.text.trim();
+        if (!cleanText) return true;
 
-        var chat = database.data.chats?.[m.chat] || {}
-        var user = database.data.users?.[m.sender] || {}
+        // Di grup pakai ID grup (m.chat) agar konteks obrolan grup nyambung, di PC pakai m.sender
+        const sessionKey = isGroup ? m.chat : m.sender;
+        if (!global.botstyleeSimiHistory.has(sessionKey)) {
+            global.botstyleeSimiHistory.set(sessionKey, []);
+        }
+        const history = global.botstyleeSimiHistory.get(sessionKey);
 
-        var isPrivate = !m.isGroup
-        var isGroupEnabled = m.isGroup && chat.simi === true
-        if (!isPrivate && !isGroupEnabled) return
+        // Jika di grup, sertakan nama pengirim agar AI tahu siapa yang bicara
+        const formattedPrompt = isGroup
+            ? `[${m.pushName || m.sender.split('@')[0]}]: ${cleanText}`
+            : cleanText;
 
-        if (chat.isBanned || user.banned) return
+        history.push({
+            role: 'user',
+            parts: [{ text: formattedPrompt }]
+        });
 
-        var now = Date.now()
-        var last = lastReply.get(m.chat) || 0
-        if (now - last < COOLDOWN_MS) return
-        lastReply.set(m.chat, now)
-
-        // === IMPORT node-simipro (sesuai dokumentasi resmi) ===
-        var simi
-        try {
-            // Dynamic import untuk ESM, ambil default export
-            var simiModule = await import('node-simipro')
-            simi = simiModule.default || simiModule
-        } catch (e) {
-            console.error('[simisimi] Gagal import node-simipro:', e.message)
-            return
+        // Batasi riwayat maksimal 20 item (10 turn user-model)
+        if (history.length > 20) {
+            history.splice(0, history.length - 20);
         }
 
-        if (!simi || typeof simi.simitalk !== 'function') {
-            console.error('[simisimi] node-simipro tidak valid, simitalk tidak ditemukan')
-            return
-        }
+        // Request ke Google Gemini API (${GEMINI_API_KEY} wajib tetap ada)
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`;
 
-        var data = null
-        var apiSuccess = false
-
-        // Loop retry untuk API SimSimi
-        for (var attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-            try {
-                // Panggil simitalk: (teks, kode_bahasa)
-                // Dokumentasi pakai "bn", tapi coba "en" untuk Inggris
-                // "id" mungkin tidak didukung, jadi kita pakai "en" dulu
-                var res = await simi.simitalk(m.text.trim(), "en")
-
-                // Log respons mentah untuk debugging
-                console.log(`[simisimi] Raw response (attempt ${attempt}):`, JSON.stringify(res))
-
-                // Struktur respons: { success: true, message: "...", isUnknownResponse: false }
-                if (res && res.success === true && res.message) {
-                    data = { answer: res.message }
-                    apiSuccess = true
-                    break
-                } else {
-                    console.error(`[simisimi] Respons tidak valid (Percobaan ${attempt}):`, JSON.stringify(res))
+        const response = await axios.post(
+            url,
+            {
+                systemInstruction: {
+                    parts: [{ text: SYSTEM_INSTRUCTION }]
+                },
+                contents: history,
+                generationConfig: {
+                    temperature: 0.6,
+                    maxOutputTokens: 1500
                 }
-            } catch (err) {
-                console.error(`[simisimi] API Error (Percobaan ${attempt}):`, err.message)
-                if (attempt < MAX_RETRIES) await delay(2000)
+            },
+            {
+                headers: { 'Content-Type': 'application/json' },
+                timeout: 30000
             }
+        );
+
+        const replyText = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+        if (!replyText) {
+            history.pop();
+            return true;
         }
 
-        // Jika API gagal total
-        if (!apiSuccess || !data) {
-            console.error('[simisimi] Gagal mendapatkan balasan dari SimSimi setelah retry.')
-            if (isPrivate) {
-                await this.sendMessage(m.chat, { text: '⚠️ _Maaf, server SimSimi sedang sibuk atau down. Coba lagi nanti._' }, { quoted: m }).catch(() => {})
-            }
-            return
+        history.push({
+            role: 'model',
+            parts: [{ text: replyText }]
+        });
+
+        await conn.sendMessage(m.chat, { text: replyText.trim() }, { quoted: m });
+
+    } catch (error) {
+        console.error('[BOTSTYLEE SIMI ERROR]:', error?.response?.data || error.message);
+
+        const sessionKey = isGroup ? m.chat : m.sender;
+        const history = global.botstyleeSimiHistory.get(sessionKey);
+        if (history && history.length > 0 && history[history.length - 1].role === 'user') {
+            history.pop();
         }
 
-        var reply = data.answer
-        if (reply && typeof reply === 'string' && reply.trim()) {
-            try {
-                await this.sendMessage(m.chat, { text: reply.trim() }, { quoted: m })
-            } catch (sendError) {
-                // Error ini biasanya masalah koneksi Baileys, bukan API
-                console.error('[simisimi] ❌ Gagal mengirim balasan (masalah koneksi Baileys):', sendError.message)
-                try { await m.reply(reply.trim()) } catch (e2) {}
-            }
+        if (!isGroup) {
+            await m.reply('Maaf, sistem AI Botstylee lagi ada kendala sebentar. Coba kirim ulang ya.');
         }
-    } catch (e) {
-        console.error('[simisimi] Error Utama:', e.message)
     }
-}
 
-module.exports = handler
+    return true;
+};
+
+module.exports = handler;
