@@ -26,19 +26,18 @@ import db, {
 } from './lib/database.js'
 import Queque from './lib/queque.js'
 
-/** @type {import('@whiskeysockets/baileys')} */
-import {
+/** @type {import('@adiwajshing/baileys')} */
+var {
 	getContentType,
 	proto,
 	WAMessageStubType
-} from '@whiskeysockets/baileys'
+} = (await import('@adiwajshing/baileys')).default
 
 var isNumber = x => typeof x === 'number' && !isNaN(x)
-
 /**
  * Handle messages upsert
  * @this {import('./lib/connection').Socket}
- * @param {import('@whiskeysockets/baileys').BaileysEventMap<unknown>['messages.upsert']} chatUpdate
+ * @param {import('@adiwajshing/baileys').BaileysEventMap<unknown>['messages.upsert']} chatUpdate
  */
 export async function handler(chatUpdate) {
 	this.msgqueque = this.msgqueque || new Queque()
@@ -53,13 +52,6 @@ export async function handler(chatUpdate) {
 		m = smsg(this, m) || m
 		if (!m)
 			return
-		
-		// === TAMBAHAN CACHE MESSAGE (FIX SIMI 2X) ===
-		if (m.key?.id && m.message) {
-			Connection.cacheMessage(m.key, m.message)
-		}
-		// =============================================
-
 		m.exp = 0
 		m.limit = false
 		try {
@@ -163,6 +155,7 @@ export async function handler(chatUpdate) {
 					user.sand = 0
 				if (!isNumber(user.upgrader))
 					user.upgrader = 0
+
 
 				//chest
 				if (!isNumber(user.common))
@@ -666,8 +659,6 @@ export async function handler(chatUpdate) {
 					sewa: false,
 					pasangan: ''
 				}
-			const _sig = 'Benniismael@botstylee'
-
 			var chat = db.data.chats[m.chat]
 			if (typeof chat !== 'object')
 				db.data.chats[m.chat] = {}
@@ -694,30 +685,6 @@ export async function handler(chatUpdate) {
 					chat.delete = true
 				if (!('antiLink' in chat))
 					chat.antiLink = false
-				if (!('antiSwGrup' in chat))
-					chat.antiSwGrup = false
-				if (!('antiFlood' in chat))
-					chat.antiFlood = false
-				if (!('antiMedia' in chat))
-					chat.antiMedia = false
-				if (!('antiTagSW' in chat))
-					chat.antiTagSW = false
-				if (!('antiKudeta' in chat))
-					chat.antiKudeta = false
-				if (!('antiHidetag' in chat))
-					chat.antiHidetag = false
-				if (!('antiFakeAdmin' in chat))
-					chat.antiFakeAdmin = false
-				if (!('antiPhishing' in chat))
-					chat.antiPhishing = false
-				if (!('antiVirusLink' in chat))
-					chat.antiVirusLink = false
-				if (!('antiSpamCall' in chat))
-					chat.antiSpamCall = false
-				if (!('antiForceClose' in chat))
-					chat.antiForceClose = false
-				if (!('antiMetaAI' in chat))
-					chat.antiMetaAI = false
 				if (!('viewonce' in chat))
 					chat.viewonce = false
 				if (!('antiToxic' in chat))
@@ -732,7 +699,6 @@ export async function handler(chatUpdate) {
 					if (!isNumber(chat.expired))
 						chat.expired = 0
 				}
-
 			} else
 				db.data.chats[m.chat] = {
 					isBanned: false,
@@ -746,18 +712,6 @@ export async function handler(chatUpdate) {
 					sDemote: '',
 					delete: true,
 					antiLink: false,
-					antiSwGrup: false,
-					antiFlood: false,
-					antiMedia: false,
-					antiTagSW: false,
-					antiKudeta: false,
-					antiHidetag: false,
-					antiFakeAdmin: false,
-					antiPhishing: false,
-					antiVirusLink: false,
-					antiSpamCall: false,
-					antiForceClose: false,
-					antiMetaAI: false,
 					viewonce: false,
 					antiToxic: false,
 					reminder: false,
@@ -798,7 +752,7 @@ export async function handler(chatUpdate) {
 		if (typeof m.text !== 'string')
 			m.text = ''
 
-		var isROwner = [this.decodeJid(this.user.id || this.user.jid || ''), ...global.owner.map(([number]) => number)].map(v => v?.replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender)
+		var isROwner = [this.decodeJid(this.user.id), ...global.owner.map(([number]) => number)].map(v => v?.replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender)
 		var isOwner = isROwner || m.fromMe
 		var settinge = db.data.settings[this.user.jid]
 		if (!isOwner && settinge.self)
@@ -819,7 +773,7 @@ export async function handler(chatUpdate) {
 		var usedPrefix
 		var _user = db.data?.users?.[m.sender]
 
-		var groupMetadata = (m.isGroup ? await this.groupMetadata(m.chat).catch(() => ({})) : {}) || {}
+		var groupMetadata = (m.isGroup ? await Connection.store.fetchGroupMetadata(m.chat, this.groupMetadata) : {}) || {}
 		var participants = (m.isGroup ? groupMetadata.participants : []) || []
 		var user = (m.isGroup ? participants.find(u => this.decodeJid(u.id) === m.sender) : {}) || {} // User Data
 		var bot = (m.isGroup ? participants.find(u => this.decodeJid(u.id) == this.user.jid) : {}) || {} // Your Data
@@ -830,33 +784,34 @@ export async function handler(chatUpdate) {
 		var users = db.data.users[m.sender]
 		var stp = m.messageStubType ? WAMessageStubType[m.messageStubType] : ''
 		var settinges = db.data.settings[this.user.jid]
-
-		if (settinges.restrict && enable.nofirtex && !m.fromMe && m.isGroup && isBotAdmin) {
+		if (settinges.restrict && enable.nofirtek && !m.fromMe && m.isGroup && isBotAdmin) {
 			if (!m.fromMe && m.text.match(/(৭৭৭|๒๒๒|؋.ᄻ.ྜྷ.ᇸ.ྙ|๖ۣۜy๖ۣۜF๖ۣۜr๖|๑๑๑|৭৭৭৭৭৭৭৭|๑๑๑๑๑๑๑๑|ผิดุท้่เึางืผิดุท้่เึางื|๒๒๒๒๒๒๒๒|ผิดุท้่เึางืผิดุท้่เึางื)/gi) && m.text.length >= 66255 || stp == "OVERSIZED") {
-				await this.reply(m.chat, " ngapain ngirim firtex bang😅☝", m)
+				conn.reply(m.chat, " ngapain ngirim firtex bang😅☝", m)
 				await delay(2000)
-				await this.kick(m.chat, [m.sender]).catch(console.error)
+				//conn.reply(m.chat, "kamu harus di kick sih bang", false)
+				//await delay(2000)
+				conn.groupParticipantsUpdate(m.chat, [m.sender], 'remove')
 			}
 		}
-
 		if (settinges.restrict && enable.antiToxic && !m.fromMe && m.isGroup && !isAdmin && !isOwner && isBotAdmin) {
 			if (!m.fromMe && m.text.match(/(asadebangsat|Dakjal|anak setan|ngntd|ngentot|jancuk|kuntul|babi|kampang|kenthu|tempik|kimak|patek|kondom|bugil|seks|sex|sexy|tai|Tai|jancok|jembut|bokep|xnxx|xxx|xvideos|xvid|jilboob|seksi|Anjing|Babi|Kunyuk|Bajingan|Bangsat|Kampret|Kontol|Memek|Ngentot|Pentil|Perek|Pepek|Pecun|Bencong|Banci|Maho|Sinting|Lonte|Hencet|Taptei|Kampang|Keparat|Bejad|Gembel|Brengsek|Taek|Anjrit|Fuck|Tetek|Ngulum|Jembut|Totong|Kolop|Pukimak|bacot|Bacot|Juancok|asw|Bodat|Heang|Jancuk|Burit|Titit|Nenen|Bejat|Silit|Sempak|Fucking|Asshole|Bitch|Penis|Vagina|Klitoris|Kelentit|Borjong|Dancuk|anjg|Anjg|Bcd|bct|Bgsd|Bgst|bgsd|bgst|ajg|tolol|Tolol|Pantek|kondom|Teho|Bejat|Pantat|Bagudung|Babami|Kanciang|Bungul|Idiot|Kimak|Henceut|Kacuk|pukimak|goblok|bodo|Pussy|ngewe|Dick|Damn|Assu|tempek|celeng|shit|jingan|ngentot anjing ngewe|Dont use unlisted command|kontol|ngentod|colmek|alat vital|bangkinang|tits|tetek|coli|ngocok peli|ANJING!!!|kntl|ngtd|anying|amjin|sikontol|bang bros|ngocok|toket|A n j i n g|Tahi|anjass|biadap|bbii|biadab|Tomlol|dongo|dungu|anjk|bcot|BURUNG KECIL JAN SOK KERAS:V|nude|p3n1s|p3nis)/gi)) {
-				await this.sendPresenceUpdate('composing', m.chat)
+				await conn.sendPresenceUpdate('composing', m.chat)
 				var cBad = db.data.users[m.sender].warn += 1
 				var warning = db.data.users[m.sender].warn
 				if (warning >= 6) {
-					await this.reply(m.chat, `*Over badword!*\nyou will be removed after 3 second`, m)
-					await delay(2000)
-					await this.kick(m.chat, [m.sender]).catch(console.error)
-					db.data.users[m.sender].warn = 0
+					conn.reply(m.chat, `*Over badword!*\nyou will be removed after 3 second`, m).then(() => {
+						setTimeout(() => {
+							conn.groupParticipantsUpdate(m.chat, [m.sender], 'remove')
+						}, 2000)
+						db.data.users[m.sender].warn = 0
+					})
 				} else {
-					await this.reply(m.chat, `*⺀ BADWORD DETECTOR ⺀*\n\n*Kamu mendapat peringatan : [ ${warning} / 6 ]*\n\n*Jangan berkata kasar atau menggunakan kalimat sampah sebanyak 6x atau kamu akan dikeluarkan dari grup secara otomatis.*\n\n▌│█║▌║▌║║▌║▌║█│▌▌│█║`, m)
+					conn.reply(m.chat, `*⺀ BADWORD DETECTOR ⺀*\n\n*Kamu mendapat peringatan : [ ${warning} / 6 ]*\n\n*Jangan berkata kasar atau menggunakan kalimat sampah sebanyak 6x atau kamu akan dikeluarkan dari grup secara otomatis.*\n\n▌│█║▌║▌║║▌║▌║█│▌▌│█║`, m)
 				}
 			}
 		}
-
 		if (!m.fromMe && m.text.match(/(makasi|thanks|thank|terima kasih|suwon)/gi)) {
-			await conn.reply(m.chat, "hooh😅👆", false)
+			conn.reply(m.chat, "hooh😅👆", false)
 		}
 		var ___dirname = path.join(path.dirname(fileURLToPath(
 			import.meta.url)), './plugins')
@@ -880,32 +835,38 @@ export async function handler(chatUpdate) {
 					for (var [jid] of global.owner.filter(([number, _, isDeveloper]) => isDeveloper && number)) {
 						var data = (await this.onWhatsApp(jid))[0] || {}
 						if (data.exists)
-							await m.reply(`*Plugin:* ${name}\n*Sender:* ${m.sender}\n*Chat:* ${m.chat}\n*Command:* ${m.text}\n\n\`\`\`${format(e)}\`\`\``.trim(), data.jid)
+							m.reply(`*Plugin:* ${name}\n*Sender:* ${m.sender}\n*Chat:* ${m.chat}\n*Command:* ${m.text}\n\n\`\`\`${format(e)}\`\`\``.trim(), data.jid)
 					}
 				}
 			}
+			/*if (!opts['restrict'])
+				if (plugin.tags && plugin.tags.includes('admin')) {
+					// global.dfail('restrict', m, this)
+					continue
+				}*/
 			var strict = db.data.settings[this.user.jid].restrict
 			if (!strict) {
 				db.data.chats[m.chat].antiToxic = false
 				db.data.chats[m.chat].antiLink = false
 				if (plugin.tags && plugin.tags.includes('admin')) {
+					// global.dfail('restrict', m, this)
 					continue
 				}
 			}
 			var str2Regex = str => str.replace(/[|\\{}()[\]^$+*?.]/g, '\\$&')
 			var _prefix = plugin.customPrefix ? plugin.customPrefix : this.prefix ? this.prefix : global.prefix
-			var match = (_prefix instanceof RegExp ? 
+			var match = (_prefix instanceof RegExp ? // RegExp Mode?
 				[
 					[_prefix.exec(m.text), _prefix]
 				] :
-				Array.isArray(_prefix) ? 
+				Array.isArray(_prefix) ? // Array?
 				_prefix.map(p => {
-					var re = p instanceof RegExp ? 
+					var re = p instanceof RegExp ? // RegExp in Array?
 						p :
 						new RegExp(str2Regex(p))
 					return [re.exec(m.text), re]
 				}) :
-				typeof _prefix === 'string' ? 
+				typeof _prefix === 'string' ? // String?
 				[
 					[new RegExp(str2Regex(_prefix)).exec(m.text), new RegExp(str2Regex(_prefix))]
 				] : [
@@ -943,15 +904,15 @@ export async function handler(chatUpdate) {
 				var _args = noPrefix.trim().split` `.slice(1)
 				var text = _args.join` `
 				command = (command || '').toLowerCase()
-				var fail = plugin.fail || global.dfail
-				var isAccept = plugin.command instanceof RegExp ? 
+				var fail = plugin.fail || global.dfail // When failed
+				var isAccept = plugin.command instanceof RegExp ? // RegExp Mode?
 					plugin.command.test(command) :
-					Array.isArray(plugin.command) ? 
-					plugin.command.some(cmd => cmd instanceof RegExp ? 
+					Array.isArray(plugin.command) ? // Array?
+					plugin.command.some(cmd => cmd instanceof RegExp ? // RegExp in Array?
 						cmd.test(command) :
 						cmd === command
 					) :
-					typeof plugin.command === 'string' ? 
+					typeof plugin.command === 'string' ? // String?
 					plugin.command === command :
 					false
 
@@ -963,60 +924,63 @@ export async function handler(chatUpdate) {
 					var user = db.data.users[m.sender]
 					var settings = db.data.settings[this.user.jid]
 					if (!['owner-unbanchat.cjs', 'group-info.cjs', 'owner-exec.cjs', 'owner-exec2.cjs', 'tool-devare.cjs', 'info-runtime.cjs', 'exp-ceksn.cjs', 'exp-daftar.cjs', 'exp-my.cjs', 'exp-unreg.cjs', 'group-link.cjs', 'enable.cjs', 'user-profile.cjs'].includes(name) && chat?.isBanned)
-						return 
+						return // Except this
 					if (!['owner-unbanuser.cjs', 'user-profile.cjs', 'info-runtime.cjs'].includes(name) && user?.banned)
 						return
 					if (!['owner-unbanchat.cjs', 'user-profile.cjs', 'info-runtime.cjs', 'group-info.cjs', 'enable.cjs', 'owner-exec.cjs', 'owner-exec2.cjs'].includes(name) && settings?.pconly && m.isGroup && !isOwner)
 						return
 				}
-				if (plugin.rowner && plugin.owner && !(isROwner || isOwner)) {
+				if (plugin.rowner && plugin.owner && !(isROwner || isOwner)) { // Both Owner
 					fail('owner', m, this)
 					continue
 				}
-				if (plugin.rowner && !isROwner) { 
+				if (plugin.rowner && !isROwner) { // Real Owner
 					fail('rowner', m, this)
 					continue
 				}
-				if (plugin.owner && !isOwner) { 
+				if (plugin.owner && !isOwner) { // Number Owner
 					fail('owner', m, this)
 					continue
 				}
-				if (plugin.mods && !isMods) { 
+				if (plugin.mods && !isMods) { // Moderator
 					fail('mods', m, this)
 					continue
 				}
-				if (plugin.premium && !isPrems) { 
+				if (plugin.premium && !isPrems) { // Premium
 					fail('premium', m, this)
 					continue
 				}
-				if (plugin.group && !m.isGroup) { 
+				if (plugin.group && !m.isGroup) { // Group Only
 					fail('group', m, this)
 					continue
-				} else if (plugin.botAdmin && !isBotAdmin) { 
+				} else if (plugin.botAdmin && !isBotAdmin) { // You Admin
 					fail('botAdmin', m, this)
 					continue
-				} else if (plugin.admin && !isAdmin) { 
+				} else if (plugin.admin && !isAdmin) { // User Admin
 					fail('admin', m, this)
 					continue
 				}
-				if (plugin.private && m.isGroup) { 
+				if (plugin.private && m.isGroup) { // Private Chat Only
 					fail('private', m, this)
 					continue
 				}
-				if (plugin.register == true && _user.registered == false) { 
+				if (plugin.register == true && _user.registered == false) { // Butuh daftar?
 					fail('unreg', m, this)
 					continue
 				}
 				m.isCommand = true
-				var xp = 'exp' in plugin ? parseInt(plugin.exp) : 17 
+				var xp = 'exp' in plugin ? parseInt(plugin.exp) : 17 // XP Earning per command
+				/* if (xp > 200)
+				     m.reply('Ngecit -_-') // Hehehe
+				 else*/
 				m.exp += xp
 				if (!isPrems && plugin.limit && db.data.users[m.sender].limit < plugin.limit * 1) {
-					await this.reply(m.chat, `Limit anda habis, silahkan beli melalui *${usedPrefix}buy\n*atau tunggu besok*`, m)
-					continue 
+					this.reply(m.chat, `Limit anda habis, silahkan beli melalui *${usedPrefix}buy\n*atau tunggu besok*`, m)
+					continue // Limit habis
 				}
 				if (plugin.level > _user.level) {
-					await this.reply(m.chat, `diperlukan level ${plugin.level} untuk menggunakan perintah ini. Level kamu ${_user.level}`, m)
-					continue 
+					this.reply(m.chat, `diperlukan level ${plugin.level} untuk menggunakan perintah ini. Level kamu ${_user.level}`, m)
+					continue // If the level has not been reached
 				}
 				var extra = {
 					match,
@@ -1046,6 +1010,7 @@ export async function handler(chatUpdate) {
 					if (!isPrems)
 						m.limit = m.limit || plugin.limit || false
 				} catch (e) {
+					// Error occured
 					m.error = e
 					console.error(e)
 					if (e) {
@@ -1056,11 +1021,12 @@ export async function handler(chatUpdate) {
 							for (var [jid] of global.owner.filter(([number, _, isDeveloper]) => isDeveloper && number)) {
 								var data = (await this.onWhatsApp(jid))[0] || {}
 								if (data.exists)
-									await m.reply(`*Plugin:* ${m.plugin}\n*Sender:* ${m.sender}\n*Chat:* ${m.chat}\n*Command:* ${usedPrefix}${command} ${args.join(' ')}\n\n\`\`\`${text}\`\`\``.trim(), data.jid)
+									m.reply(`*Plugin:* ${m.plugin}\n*Sender:* ${m.sender}\n*Chat:* ${m.chat}\n*Command:* ${usedPrefix}${command} ${args.join(' ')}\n\n\`\`\`${text}\`\`\``.trim(), data.jid)
 							}
-						await m.reply(text)
+						m.reply(text)
 					}
 				} finally {
+					// m.reply(util.format(_user))
 					if (typeof plugin.after === 'function') {
 						try {
 							await plugin.after.call(this, m, extra)
@@ -1069,7 +1035,7 @@ export async function handler(chatUpdate) {
 						}
 					}
 					if (m.limit)
-						await m.reply(+m.limit + ' Limit terpakai')
+						m.reply(+m.limit + ' Limit terpakai')
 				}
 				break
 			}
@@ -1081,6 +1047,7 @@ export async function handler(chatUpdate) {
 			var id = m.id
 			this.msgqueque.unqueue(id)
 		}
+		//console.log(db.data.users[m.sender])
 		var user, stats = db.data.stats
 		if (m) {
 			if (m.sender && (user = db.data.users[m.sender])) {
@@ -1132,7 +1099,7 @@ export async function handler(chatUpdate) {
 /**
  * Handle groups participants update
  * @this {import('./lib/connection').Socket}
- * @param {import('@whiskeysockets/baileys').BaileysEventMap<unknown>['group-participants.update']} groupsUpdate
+ * @param {import('@adiwajshing/baileys').BaileysEventMap<unknown>['group-participants.update']} groupsUpdate 
  */
 export async function participantsUpdate({
 	id,
@@ -1157,7 +1124,7 @@ export async function participantsUpdate({
 		case 'add':
 		case 'remove':
 			if (chat.welcome) {
-				var groupMetadata = await this.groupMetadata(id).catch(() => ({}))
+				var groupMetadata = await Connection.store.fetchGroupMetadata(id, this.groupMetadata)
 				for (var user of participants) {
 					var pp = './src/avatar_contact.png'
 					try {
@@ -1165,7 +1132,7 @@ export async function participantsUpdate({
 					} catch (e) {} finally {
 						text = (action === 'add' ? (chat.sWelcome || this.welcome || Connection.conn.welcome || 'Welcome, @user!').replace('@subject', await this.getName(id)).replace('@desc', groupMetadata.desc?.toString() || 'unknow') :
 							(chat.sBye || this.bye || Connection.conn.bye || 'Bye, @user!')).replace('@user', '@' + user.split('@')[0])
-						await this.sendFile(id, pp, 'pp.jpg', text, null, false, {
+						this.sendFile(id, pp, 'pp.jpg', text, null, false, {
 							mentions: [user]
 						})
 					}
@@ -1179,7 +1146,7 @@ export async function participantsUpdate({
 				text = (chat.sDemote || this.sdemote || Connection.conn.sdemote || '@user ```is no longer Admin```')
 			text = text.replace('@user', '@' + participants[0].split('@')[0])
 			if (chat.detect)
-				await this.sendMessage(id, {
+				this.sendMessage(id, {
 					text,
 					mentions: this.parseMention(text)
 				})
@@ -1190,7 +1157,7 @@ export async function participantsUpdate({
 /**
  * Handle groups update
  * @this {import('./lib/connection').Socket}
- * @param {import('@whiskeysockets/baileys').BaileysEventMap<unknown>['groups.update']} groupsUpdate
+ * @param {import('@adiwajshing/baileys').BaileysEventMap<unknown>['groups.update']} groupsUpdate 
  */
 export async function groupsUpdate(groupsUpdate) {
 	log({
@@ -1219,7 +1186,7 @@ export async function groupsUpdate(groupsUpdate) {
 
 /**
  * @this {import('./lib/connection').Socket}
- * @param {import('@whiskeysockets/baileys').BaileysEventMap<unknown>['messages.delete']} message
+ * @param {import('@adiwajshing/baileys').BaileysEventMap<unknown>['messages.delete']} message 
  */
 export async function deleteUpdate(message) {
 	log(message)
@@ -1231,6 +1198,7 @@ export async function deleteUpdate(message) {
 			var chat = db.data.chats[key.remoteJid]
 			if (!chat || chat.delete) return
 
+			// if message type is conversation, convert it to extended text message because if not, it will throw an error
 			var mtype = getContentType(msg.message)
 			if (mtype === 'conversation') {
 				msg.message.extendedTextMessage = {
