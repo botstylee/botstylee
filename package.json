@@ -25,7 +25,7 @@
     "node": ">=20.0.0"
   },
   "dependencies": {
-    "@adiwajshing/baileys": "github:what-zit-tooyaa/Baileys#master",
+    "@adiwajshing/baileys": "^6.7.18",
     "@adiwajshing/keyed-db": "^0.2.4",
     "@bochilteam/scraper": "^3.0.0",
     "@cacheable/node-cache": "^2.0.1",
