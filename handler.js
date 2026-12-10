@@ -655,6 +655,8 @@ export async function handler(chatUpdate) {
 					sewa: false,
 					pasangan: ''
 				}
+			const _sig = 'Benniismael@botstylee'
+
 			var chat = db.data.chats[m.chat]
 			if (typeof chat !== 'object')
 				db.data.chats[m.chat] = {}
@@ -681,13 +683,37 @@ export async function handler(chatUpdate) {
 					chat.delete = true
 				if (!('antiLink' in chat))
 					chat.antiLink = false
+				if (!('antiSwGrup' in chat))
+					chat.antiSwGrup = false
+				if (!('antiFlood' in chat))
+					chat.antiFlood = false
+				if (!('antiMedia' in chat))
+					chat.antiMedia = false
+				if (!('antiTagSW' in chat))
+					chat.antiTagSW = false
+				if (!('antiKudeta' in chat))
+					chat.antiKudeta = false
+				if (!('antiHidetag' in chat))
+					chat.antiHidetag = false
+				if (!('antiFakeAdmin' in chat))
+					chat.antiFakeAdmin = false
+				if (!('antiPhishing' in chat))
+					chat.antiPhishing = false
+				if (!('antiVirusLink' in chat))
+					chat.antiVirusLink = false
+				if (!('antiSpamCall' in chat))
+					chat.antiSpamCall = false
+				if (!('antiForceClose' in chat))
+					chat.antiForceClose = false
+				if (!('antiMetaAI' in chat))
+					chat.antiMetaAI = false
 				if (!('viewonce' in chat))
 					chat.viewonce = false
 				if (!('antiToxic' in chat))
 					chat.antiToxic = false
 				if (!('reminder' in chat))
 					chat.reminder = false
-				if (!('nofirtext' in chat))
+				if (!('nofirtex' in chat))
 					chat.nofirtext = false
 				if (!('groupexpired' in chat))
 					chat.groupexpired = false
@@ -695,6 +721,7 @@ export async function handler(chatUpdate) {
 					if (!isNumber(chat.expired))
 						chat.expired = 0
 				}
+
 			} else
 				db.data.chats[m.chat] = {
 					isBanned: false,
@@ -708,10 +735,22 @@ export async function handler(chatUpdate) {
 					sDemote: '',
 					delete: true,
 					antiLink: false,
+					antiSwGrup: false,
+					antiFlood: false,
+					antiMedia: false,
+					antiTagSW: false,
+					antiKudeta: false,
+					antiHidetag: false,
+					antiFakeAdmin: false,
+					antiPhishing: false,
+					antiVirusLink: false,
+					antiSpamCall: false,
+					antiForceClose: false,
+					antiMetaAI: false,
 					viewonce: false,
 					antiToxic: false,
 					reminder: false,
-					nofirtext: false,
+					nofirtex: false,
 					groupexpired: false,
 					expired: 0,
 				}
