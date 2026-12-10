@@ -189,8 +189,9 @@ handler.all = async function(m) {
 		var nowW = Date.now()
 		if (!lastNotif.has(m.chat) || (nowW - lastNotif.get(m.chat)) > NOTIF_COOLDOWN) {
 			lastNotif.set(m.chat, nowW)
+			// FIX: tambah '+' setelah split('@')[0]
 			var notifWarn = '⚠️ *MEDIA DILARANG* ⚠️\n\n' +
-				'@' + sender.split('@')[0] ', ' + mediaInfo.label + ' tidak diizinkan di *' + (meta.subject || 'grup ini') + '*. Pesanmu sudah dihapus.\n\n' +
+				'@' + sender.split('@')[0] + ', ' + mediaInfo.label + ' tidak diizinkan di *' + (meta.subject || 'grup ini') + '*. Pesanmu sudah dihapus.\n\n' +
 				'📊 *Media terkirim:* ' + entry.count + '/' + CONFIG.MAX_MEDIA_PER_MINUTE + ' per menit\n' +
 				'🗑️ *Status:* ' + (deleted ? 'Dihapus ✅' : 'Gagal dihapus ❌') + '\n' +
 				'⚠️ *Batas ' + CONFIG.MAX_MEDIA_PER_MINUTE + 'x = kick!*\n\n' +
