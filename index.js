@@ -11,46 +11,53 @@ import {
 	fileURLToPath
 } from 'url'
 import {
-	setupMaster,
+	setupPrimary,
 	fork
 } from 'cluster'
 import {
 	watchFile,
 	unwatchFile
 } from 'fs'
-import cfonts from 'cfonts';
+import cfonts from 'cfonts'
 import {
 	createInterface
 } from 'readline'
-// https://stackoverflow.com/a/50052194
-var __dirname = dirname(fileURLToPath(
-	import.meta.url))
-console.log({import:import.meta.url,path:fileURLToPath(import.meta.url) })
-var require = createRequire(__dirname) // Bring in the ability to create the 'require' method
+import yargs from 'yargs'
+
+var __dirname = dirname(fileURLToPath(import.meta.url))
+var require = createRequire(__dirname)
 var {
 	name,
 	author
-} = require(join(__dirname, './package.json')) // https://www.stefanjudis.com/snippets/how-to-import-json-files-in-es-modules-node-js/
+} = require(join(__dirname, './package.json'))
+
 var {
 	say
 } = cfonts
 var rl = createInterface(process.stdin, process.stdout)
-import yargs from 'yargs';
+
 say(`MILKITA BOT`, {
 	font: 'shade',
 	align: 'center',
 	gradient: ['#12c2e9', '#c471ed'],
 	transitionGradient: true,
 	letterSpacing: 3,
-});
+})
 say(`'MILKITA' Coded By Findme-19`, {
 	font: 'console',
 	align: 'center',
 	gradient: ['#DCE35B', '#45B649'],
 	transitionGradient: true,
-});
+})
+
+// Restart otomatis saat crash (exit code bukan 0)?
+// false = restart hanya saat file main.js berubah (perilaku asli)
+// true  = restart langsung setelah delay — hati-hati loop crash kalau errornya permanen
+var AUTO_RESTART = false
+var RESTART_DELAY = 2000
 
 var isRunning = false
+
 /**
  * Start a js file
  * @param {String} file `path/to/file`
@@ -64,7 +71,7 @@ function start(file) {
 		align: 'center',
 		gradient: ['red', 'magenta']
 	})
-	setupMaster({
+	setupPrimary({
 		exec: args[0],
 		args: args.slice(1),
 	})
@@ -73,31 +80,39 @@ function start(file) {
 		console.log('[RECEIVED]', data)
 		switch (data) {
 			case 'reset':
-				p.process.kill()
+				// Lepas listener exit DULU sebelum kill — kalau tidak, exit dari
+				// proses lama menimpa state proses baru (bisa fork ganda)
+				p.removeAllListeners('exit')
+				p.kill()
 				isRunning = false
-				start.apply(this, arguments)
+				start(file)
 				break
 			case 'uptime':
 				p.send(process.uptime())
 				break
 		}
 	})
-	p.on('exit', (_, code) => {
+	// Argumen 'exit': (code, signal) — sebelumnya tertukar, jadi exit code
+	// tidak pernah terbaca dengan benar
+	p.on('exit', (code, signal) => {
 		isRunning = false
-		console.error('Exited with code:', code)
+		console.error(`Exited with code: ${code} signal: ${signal || '-'}`)
 		if (code === 0) return
+		if (AUTO_RESTART) {
+			setTimeout(() => start(file), RESTART_DELAY)
+			return
+		}
 		watchFile(args[0], () => {
 			unwatchFile(args[0])
 			start(file)
 		})
 	})
 
-	var opts = new Object(yargs(process.argv.slice(2)).exitProcess(false).parse())
+	var opts = yargs(process.argv.slice(2)).exitProcess(false).parse()
 	if (!opts['test'])
 		if (!rl.listenerCount()) rl.on('line', line => {
 			p.emit('message', line.trim())
 		})
-	// console.log(p)
 }
 
 start('main.js')
