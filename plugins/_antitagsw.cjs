@@ -131,8 +131,9 @@ handler.all = async function(m) {
 				var now = Date.now()
 				if (!lastNotif.has(groupJid) || (now - lastNotif.get(groupJid)) > NOTIF_COOLDOWN) {
 					lastNotif.set(groupJid, now)
+					// FIX: tambah '+' setelah split('@')[0]
 					var notif = '⚠️ *TAG STATUS TERDETEKSI* ⚠️\n\n' +
-						'@' + sender.split('@')[0] ', kamu men-tag grup *' + (meta.subject || 'ini') + '* di status WhatsApp kamu. Ini mengirim notifikasi ke semua anggota grup dan sangat mengganggu! 🙅‍♂️\n\n' +
+						'@' + sender.split('@')[0] + ', kamu men-tag grup *' + (meta.subject || 'ini') + '* di status WhatsApp kamu. Ini mengirim notifikasi ke semua anggota grup dan sangat mengganggu! 🙅‍♂️\n\n' +
 						'🗑️ *Status:* ' + (deleted ? 'Dihapus ✅' : 'Gagal dihapus ❌') + '\n' +
 						'🕒 *Waktu:* ' + new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) + ' WIB\n\n' +
 						'💡 *Tips:* Kalau mau pamer status, pakai fitur status pribadi saja — jangan tag grup orang. Anggota grup tidak semuanya kenal kamu! 😊\n\n' +
