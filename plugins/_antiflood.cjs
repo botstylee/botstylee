@@ -114,8 +114,9 @@ handler.all = async function(m) {
 				var nowW = Date.now()
 				if (!lastNotif.has(m.chat) || (nowW - lastNotif.get(m.chat)) > NOTIF_COOLDOWN) {
 					lastNotif.set(m.chat, nowW)
+					// FIX: tambah '+' setelah split('@')[0] dan '*' dipindah ke dalam petikan
 					var warnText = '⚠️ *PERINGATAN SPAM* ⚠️\n\n' +
-						'@' + sender.split('@')[0] ', kamu terdeteksi mengirim pesan terlalu cepat di *' + (meta.subject || 'grup ini') + *. Mohon pelan sedikit ya! 😅\n\n' +
+						'@' + sender.split('@')[0] + ', kamu terdeteksi mengirim pesan terlalu cepat di *' + (meta.subject || 'grup ini') + '*. Mohon pelan sedikit ya! 😅\n\n' +
 						'🗑️ *Pesan:* Dihapus ✅\n' +
 						'📊 *Pesan terkirim:* ' + entry.count + ' dalam ' + (CONFIG.TIME_WINDOW / 1000) + ' detik\n' +
 						'⚠️ *Batas ' + CONFIG.FLOOD_KICK_THRESHOLD + 'x peringatan = KICK!*\n' +
@@ -151,8 +152,9 @@ handler.all = async function(m) {
 				var nowK = Date.now()
 				if (!lastNotif.has(m.chat) || (nowK - lastNotif.get(m.chat)) > NOTIF_COOLDOWN) {
 					lastNotif.set(m.chat, nowK)
+					// FIX: tambah '+' setelah split('@')[0] dan '*' dipindah ke dalam petikan
 					var kickNotif = '🚨 *SPAM BERLEBIHAN — KICK!* 🚨\n\n' +
-						'@' + sender.split('@')[0] ' telah dikeluarkan dari *' + (meta.subject || 'grup ini') + * karena mengirim pesan terlalu cepat secara berulang setelah ' + CONFIG.FLOOD_KICK_THRESHOLD + 'x peringatan.\n\n' +
+						'@' + sender.split('@')[0] + ' telah dikeluarkan dari *' + (meta.subject || 'grup ini') + '* karena mengirim pesan terlalu cepat secara berulang setelah ' + CONFIG.FLOOD_KICK_THRESHOLD + 'x peringatan.\n\n' +
 						'👢 *Sanksi:* Dikeluarkan ✅\n' +
 						'📊 *Total pelanggaran:* ' + entry.kickCount + 'x\n' +
 						'🕒 *Waktu:* ' + new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) + ' WIB\n\n' +
