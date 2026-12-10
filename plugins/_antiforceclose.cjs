@@ -1,76 +1,191 @@
 var handler = m => m
 
+// ============================================================
+//  _antiforceclose.cjs — Anti Crash / Force Close Payload
+//  Diperketat: deep nesting, placeholderResend, deviceListMetadata,
+//  banjir karakter RTL/zero-width, array mention raksasa,
+//  teks >20rb karakter. Kick terverifikasi.
+// ============================================================
+
+var NOTIF_COOLDOWN = 10 * 1000
+var META_CACHE_MS = 15 * 1000
+var FOOTER = '_Sistem Keamanan Otomatis — by Benniismael_'
+
+var lastNotif = new Map()
+var metaCache = new Map()
+
+function normalizeJid(jid) {
+	if (!jid || typeof jid !== 'string') return ''
+	var at = jid.split('@')
+	if (at.length < 2) return jid
+	return at[0].split(':')[0] + '@' + at[1]
+}
+
+function findParticipant(meta, jid) {
+	if (!jid || !meta?.participants) return null
+	var norm = normalizeJid(jid)
+	var num = jid.split('@')[0].split(':')[0]
+	return meta.participants.find(function(p) {
+		if (!p) return false
+		if (p.id === jid || p.lid === jid || p.jid === jid) return true
+		if (norm && (normalizeJid(p.id) === norm || normalizeJid(p.lid || '') === norm || normalizeJid(p.jid || '') === norm)) return true
+		var pnum = (p.id || '').split('@')[0].split(':')[0]
+		return !!(num && pnum === num)
+	}) || null
+}
+
+function isOwnerJid(jid) {
+	var norm = normalizeJid(jid)
+	var ownerNum = String(global.nomorown || '').replace(/\D/g, '')
+	if (ownerNum && norm && norm.includes(ownerNum)) return true
+	var owners = global.owner || []
+	for (var i = 0; i < owners.length; i++) {
+		var o = owners[i]
+		var oNum = Array.isArray(o) ? (o[0] || '') : o
+		oNum = String(oNum).replace(/\D/g, '')
+		if (oNum && norm && norm.includes(oNum)) return true
+	}
+	return false
+}
+
+async function getMeta(conn, chat) {
+	var cached = metaCache.get(chat)
+	if (cached && (Date.now() - cached.at) < META_CACHE_MS) return cached.meta
+	try {
+		var meta = await conn.groupMetadata(chat)
+		metaCache.set(chat, { meta: meta, at: Date.now() })
+		return meta
+	} catch (e) { return null }
+}
+
 function isCrashPayload(msg) {
 	if (!msg) return false
-	let depth = 0, cur = msg
+
+	// Deep nesting (>=8 lapis)
+	var depth = 0, cur = msg
 	while (cur && typeof cur === 'object' && depth < 60) {
-		const keys = Object.keys(cur)
+		var keys = Object.keys(cur)
 		if (keys.length === 1 && keys[0].endsWith('Message')) {
 			cur = cur[keys[0]]
 			depth++
 		} else break
 	}
 	if (depth >= 8) return true
+
+	// Protocol spoofing
 	if (msg.protocolMessage?.placeholderResendMessage) return true
-	const ctx = msg.messageContextInfo
+
+	// deviceListMetadata abnormal
+	var ctx = msg.messageContextInfo
 	if (ctx?.deviceListMetadata) {
-		const dlm = ctx.deviceListMetadata
-		if (dlm.senderKeyHash || dlm.recipientKeyHash) {
-			if ((dlm.senderKeyHash?.length || 0) > 100) return true
+		var dlm = ctx.deviceListMetadata
+		if ((dlm.senderKeyHash?.length || 0) > 100) return true
+		if ((dlm.recipientKeyHash?.length || 0) > 100) return true
+	}
+
+	// Banjir karakter RTL / zero-width (teknik crash klasik)
+	var text = ''
+	for (var k of Object.keys(msg)) {
+		var part = msg[k]
+		if (part && typeof part === 'object') {
+			if (typeof part.caption === 'string') text = part.caption
+			else if (typeof part.text === 'string') text = part.text
+			else if (typeof part.content === 'string') text = part.content
+		}
+		if (text) break
+	}
+	if (text) {
+		var rtlCount = (text.match(/[\u202A-\u202E\u200B-\u200F\u2066-\u2069]/g) || []).length
+		if (rtlCount > 50) return true
+		// Teks raksasa (>20rb karakter)
+		if (text.length > 20000) return true
+	}
+
+	// Array mention raksasa
+	for (var k2 of Object.keys(msg)) {
+		var part2 = msg[k2]
+		if (part2 && typeof part2 === 'object' && part2.contextInfo?.mentionedJid) {
+			if (part2.contextInfo.mentionedJid.length > 100) return true
 		}
 	}
+
 	return false
 }
 
-handler.all = async function (m) {
-	if (m.isBaileys || m.fromMe) return
-	if (!m.chat?.endsWith('@g.us')) return
+handler.all = async function(m) {
+	try {
+		if (m.isBaileys || m.fromMe) return
+		if (!m.chat || !String(m.chat).endsWith('@g.us')) return
 
-	var chat = db.data.chats[m.chat] || {}
-	if (!chat.antiForceClose) return
+		var db = global.db
+		var chat = (db?.data?.chats || {})[m.chat] || {}
+		if (!chat.antiForceClose) return
 
-	var meta
-	try { meta = await this.groupMetadata(m.chat) } catch (e) { return }
+		if (!isCrashPayload(m.message)) return
 
-	// Guard: enabler harus admin
-	if (chat.antiForceClose_enabledBy) {
-		var enabler = meta.participants.find(p => p.id === chat.antiForceClose_enabledBy)
-		var enablerIsAdmin = enabler?.admin === 'admin' || enabler?.admin === 'superadmin'
-		var ownerJid0 = (global.nomorown || '') + '@s.whatsapp.net'
-		if (!enablerIsAdmin && m.sender !== ownerJid0) {
-			chat.antiForceClose = false
-			delete chat.antiForceClose_enabledBy
-			return
+		var meta = await getMeta(this, m.chat)
+		if (!meta?.participants) return
+
+		// Guard: enabler harus admin
+		if (chat.antiForceClose_enabledBy) {
+			var enabler = findParticipant(meta, chat.antiForceClose_enabledBy)
+			var enablerIsAdmin = enabler?.admin === 'admin' || enabler?.admin === 'superadmin'
+			if (!enablerIsAdmin && !isOwnerJid(m.sender)) {
+				chat.antiForceClose = false
+				delete chat.antiForceClose_enabledBy
+				return
+			}
 		}
+
+		var sender = m.sender || ''
+		var p = findParticipant(meta, sender)
+		var isAdmin = p?.admin === 'admin' || p?.admin === 'superadmin'
+		if (isAdmin || isOwnerJid(sender)) return
+
+		var botRaw = this.user?.id || this.user?.jid || ''
+		var botP = findParticipant(meta, botRaw)
+		var isBotAdmin = botP?.admin === 'admin' || botP?.admin === 'superadmin'
+
+		// Hapus (selalu)
+		var deleted = false
+		try { await this.sendMessage(m.chat, { delete: m.key }); deleted = true } catch (e) {}
+
+		// Kick terverifikasi
+		var kicked = false
+		if (isBotAdmin) {
+			try {
+				await this.groupParticipantsUpdate(m.chat, [sender], 'remove')
+				kicked = true
+			} catch (e) {}
+			if (kicked) {
+				await new Promise(r => setTimeout(r, 2500))
+				try {
+					var meta2 = await this.groupMetadata(m.chat)
+					if (findParticipant(meta2, sender)) {
+						await this.groupParticipantsUpdate(m.chat, [sender], 'remove')
+					}
+				} catch (e) {}
+			}
+		}
+
+		// Notif
+		var now = Date.now()
+		if (!lastNotif.has(m.chat) || (now - lastNotif.get(m.chat)) > NOTIF_COOLDOWN) {
+			lastNotif.set(m.chat, now)
+			var notif = '🚨 *CRASH PAYLOAD TERDETEKSI!* 🚨\n\n' +
+				'Bahaya! Seseorang mengirim pesan berbahaya yang bisa membuat WhatsApp crash, lag, atau membeku di *' + (meta.subject || 'grup ini') + '. Pesan seperti ini dirancang untuk merusak aplikasi! 🛡️\n\n' +
+				'👤 *Pelaku:* @' + sender.split('@')[0] + '\n' +
+				'🗑️ *Pesan:* ' + (deleted ? 'Dihapus ✅' : 'Gagal dihapus ❌') + '\n' +
+				'👢 *Sanksi:* ' + (kicked ? 'Dikeluarkan ✅' : 'Gagal dikeluarkan ❌') + '\n' +
+				'🕒 *Waktu:* ' + new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) + ' WIB\n\n' +
+				'⚠️ *Peringatan:* Mengirim pesan crash (deep nesting, RTL overflow, mention raksasa, protocol spoofing) dilarang keras. Pesan ini bisa merusak perangkat anggota lain. Pelaku akan langsung dikeluarkan! 🚫\n\n' +
+				FOOTER
+			try { await this.sendMessage(m.chat, { text: notif, mentions: [sender] }) } catch (e) {}
+		}
+	} catch (e) {
+		console.error('[antiforceclose] Error:', e?.message || e)
 	}
-
-	if (!isCrashPayload(m.message)) return
-
-	var sender = m.sender
-	var p = meta.participants.find(p => p.id === sender)
-	var isAdmin = p?.admin === 'admin' || p?.admin === 'superadmin'
-	var ownerJid = (global.nomorown || '') + '@s.whatsapp.net'
-
-	// Hapus pesan (selalu)
-	try { await this.sendMessage(m.chat, { delete: m.key }) } catch (e) {}
-
-	// Admin/owner kebal
-	if (isAdmin || sender === ownerJid) return
-
-	var bot = meta.participants.find(p => p.id === (this.user.jid || this.user.id))
-	var isBotAdmin = bot?.admin === 'admin' || bot?.admin === 'superadmin'
-	var kicked = false
-	if (isBotAdmin) {
-		try {
-			await this.groupParticipantsUpdate(m.chat, [sender], 'remove')
-			kicked = true
-		} catch (e) {}
-	}
-
-	await this.sendMessage(m.chat, {
-		text: `🚨 *CRASH PAYLOAD TERDETEKSI* 🚨\n\n@${sender.split('@')[0]} ${kicked ? 'telah ditendang' : 'terdeteksi'} karena mengirim pesan berbahaya yang bisa membuat WhatsApp crash.\n\n_Fitur keamanan oleh Benniismael_`,
-		mentions: [sender]
-	})
 }
 
+handler.group = true
 module.exports = handler
