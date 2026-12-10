@@ -705,6 +705,8 @@ export async function handler(chatUpdate) {
 					chat.antiFakeAdmin = false
 				if (!('antiPhishing' in chat))
 					chat.antiPhishing = false
+				if (!('antiVirus' in chat))
+					chat.antiVirus = false
 				if (!('antiVirusLink' in chat))
 					chat.antiVirusLink = false
 				if (!('antiSpamCall' in chat))
@@ -749,6 +751,7 @@ export async function handler(chatUpdate) {
 					antiHidetag: false,
 					antiFakeAdmin: false,
 					antiPhishing: false,
+					antiVirus: false,
 					antiVirusLink: false,
 					antiSpamCall: false,
 					antiForceClose: false,
