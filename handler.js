@@ -30,6 +30,10 @@ import {
 	WAMessageStubType
 } from '@whiskeysockets/baileys'
 
+// FIX [1]: ReferenceError "opts is not defined" — opts dipakai di banyak
+// tempat di file ini tapi tidak pernah didefinisikan.
+var opts = (global.opts = global.opts || {})
+
 var isNumber = x => typeof x === 'number' && !isNaN(x)
 var delay = ms => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -47,6 +51,9 @@ export async function handler(chatUpdate) {
 		return
 	if (db.data == null)
 		await loadDatabase()
+	// FIX [2]: JID bot yang aman — di Baileys 7, this.user bisa belum terisi
+	// saat startup, dan akses this.user.jid langsung bikin crash di banyak titik.
+	var myJid = this.user?.jid || ''
 	try {
 		m = smsg(this, m) || m
 		if (!m)
@@ -454,8 +461,7 @@ export async function handler(chatUpdate) {
 					user.limitjoinfree = 1
 				if (!('pasangan' in user))
 					user.pasangan = ''
-					}
-			else
+			} else
 				db.data.users[m.sender] = {
 					exp: 0,
 					limit: 10,
@@ -754,14 +760,14 @@ export async function handler(chatUpdate) {
 					groupexpired: false,
 					expired: 0,
 				}
-			var settings = db.data.settings[this.user.jid]
-			if (typeof settings !== 'object') db.data.settings[this.user.jid] = {}
+			var settings = db.data.settings[myJid]
+			if (typeof settings !== 'object') db.data.settings[myJid] = {}
 			if (settings) {
 				if (!('self' in settings)) settings.self = false
 				if (!('autoread' in settings)) settings.autoread = false
 				if (!('restrict' in settings)) settings.restrict = false
 				if (!('pconly' in settings)) settings.pconly = false
-			} else db.data.settings[this.user.jid] = {
+			} else db.data.settings[myJid] = {
 				self: false,
 				autoread: false,
 				restrict: false,
@@ -787,9 +793,11 @@ export async function handler(chatUpdate) {
 		if (typeof m.text !== 'string')
 			m.text = ''
 
-		var isROwner = [this.decodeJid(this.user.id), ...global.owner.map(([number]) => number)].map(v => v?.replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender)
+		// FIX [3]: this.user.id bisa undefined di Baileys 7 saat startup —
+		// decodeJid-nya di-guard supaya tidak crash.
+		var isROwner = [(this.user?.id ? this.decodeJid(this.user.id) : ''), ...global.owner.map(([number]) => number)].map(v => v?.replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender)
 		var isOwner = isROwner || m.fromMe
-		var settinge = db.data.settings[this.user.jid]
+		var settinge = db.data.settings[myJid]
 		if (!isOwner && settinge.self)
 			return
 		var isMods = isOwner || global.mods.map(v => v.replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender)
@@ -807,18 +815,17 @@ export async function handler(chatUpdate) {
 
 		var usedPrefix
 		var _user = db.data?.users?.[m.sender]
-
 		var groupMetadata = (m.isGroup ? await Connection.store.fetchGroupMetadata(m.chat, this.groupMetadata) : {}) || {}
 		var participants = (m.isGroup ? groupMetadata.participants : []) || []
 		var user = (m.isGroup ? participants.find(u => this.decodeJid(u.id) === m.sender) : {}) || {} // User Data
-		var bot = (m.isGroup ? participants.find(u => this.decodeJid(u.id) == this.user.jid) : {}) || {} // Your Data
+		var bot = (m.isGroup ? participants.find(u => this.decodeJid(u.id) == myJid) : {}) || {} // Your Data
 		var isRAdmin = user?.admin == 'superadmin' || false
 		var isAdmin = isRAdmin || user?.admin == 'admin' || false // Is User Admin?
 		var isBotAdmin = bot?.admin || false // Are you Admin?
 		var enable = db.data.chats[m.chat]
 		var users = db.data.users[m.sender]
 		var stp = m.messageStubType ? WAMessageStubType[m.messageStubType] : ''
-		var settinges = db.data.settings[this.user.jid]
+		var settinges = db.data.settings[myJid]
 		if (settinges.restrict && enable.nofirtext && !m.fromMe && m.isGroup && isBotAdmin) {
 			if (m.text.match(/(৭৭৭|๒๒๒|؋.ᄻ.ྜྷ.ᇸ.ྙ|๖ۣۜy๖ۣۜF๖ۣۜr๖|๑๑๑|৭৭৭৭৭৭৭৭|๑๑๑๑๑๑๑๑|ผิดุท้่เึางืผิดุท้่เึางื|๒๒๒๒๒๒๒๒|ผิดุท้่เึางืผิดุท้่เึางื)/gi) && m.text.length >= 66255 || stp == "OVERSIZED") {
 				this.reply(m.chat, " ngapain ngirim firtex bang😅☝", m)
@@ -871,7 +878,7 @@ export async function handler(chatUpdate) {
 					}
 				}
 			}
-			var strict = db.data.settings[this.user.jid].restrict
+			var strict = db.data.settings[myJid].restrict
 			if (!strict) {
 				db.data.chats[m.chat].antiToxic = false
 				db.data.chats[m.chat].antiLink = false
@@ -945,10 +952,10 @@ export async function handler(chatUpdate) {
 				if (!isAccept)
 					continue
 				m.plugin = name
-				if (m.chat in db.data.chats || m.sender in db.data.users || this.user.jid in db.data.settings) {
+				if (m.chat in db.data.chats || m.sender in db.data.users || myJid in db.data.settings) {
 					var chat = db.data.chats[m.chat]
 					var user = db.data.users[m.sender]
-					var settings = db.data.settings[this.user.jid]
+					var settings = db.data.settings[myJid]
 					if (!['owner-unbanchat.cjs', 'group-info.cjs', 'owner-exec.cjs', 'owner-exec2.cjs', 'tool-devare.cjs', 'info-runtime.cjs', 'exp-ceksn.cjs', 'exp-daftar.cjs', 'exp-my.cjs', 'exp-unreg.cjs', 'group-link.cjs', 'enable.cjs', 'user-profile.cjs'].includes(name) && chat?.isBanned)
 						return // Except this
 					if (!['owner-unbanuser.cjs', 'user-profile.cjs', 'info-runtime.cjs'].includes(name) && user?.banned)
@@ -1075,7 +1082,6 @@ export async function handler(chatUpdate) {
 				user.exp += m.exp
 				user.limit -= m.limit * 1
 			}
-
 			var stat
 			if (m.plugin) {
 				var now = +new Date
@@ -1129,52 +1135,58 @@ export async function participantsUpdate({
 	participants,
 	action
 }) {
-	var settinge = db.data.settings[this.user.jid]
-	if (settinge.self)
-		return
-	if (this.isInit)
-		return
-	if (db.data == null)
-		await loadDatabase()
-	var chat = db.data.chats[id] || {}
-	var text = ''
-	console.log({
-		id,
-		participants,
-		action
-	})
-	switch (action) {
-		case 'add':
-		case 'remove':
-			if (chat.welcome) {
-				var groupMetadata = await Connection.store.fetchGroupMetadata(id, this.groupMetadata)
-				for (var user of participants) {
-					var pp = './src/avatar_contact.png'
-					try {
-						pp = await this.profilePictureUrl(user, 'image')
-					} catch (e) {} finally {
-						text = (action === 'add' ? (chat.sWelcome || this.welcome || Connection.conn.welcome || 'Welcome, @user!').replace('@subject', await this.getName(id)).replace('@desc', groupMetadata.desc?.toString() || 'unknow') :
-							(chat.sBye || this.bye || Connection.conn.bye || 'Bye, @user!')).replace('@user', '@' + user.split('@')[0])
-						this.sendFile(id, pp, 'pp.jpg', text, null, false, {
-							mentions: [user]
-						})
+	// FIX [4]: try/catch + this.user?.jid — event ini sering datang sebelum
+	// koneksi siap di Baileys 7, dan tanpa guard akan melempar error.
+	try {
+		var settinge = db.data.settings[this.user?.jid] || {}
+		if (settinge.self)
+			return
+		if (this.isInit)
+			return
+		if (db.data == null)
+			await loadDatabase()
+		var chat = db.data.chats[id] || {}
+		var text = ''
+		console.log({
+			id,
+			participants,
+			action
+		})
+		switch (action) {
+			case 'add':
+			case 'remove':
+				if (chat.welcome) {
+					var groupMetadata = await Connection.store.fetchGroupMetadata(id, this.groupMetadata)
+					for (var user of participants) {
+						var pp = './src/avatar_contact.png'
+						try {
+							pp = await this.profilePictureUrl(user, 'image')
+						} catch (e) {} finally {
+							text = (action === 'add' ? (chat.sWelcome || this.welcome || Connection.conn.welcome || 'Welcome, @user!').replace('@subject', await this.getName(id)).replace('@desc', groupMetadata.desc?.toString() || 'unknow') :
+								(chat.sBye || this.bye || Connection.conn.bye || 'Bye, @user!')).replace('@user', '@' + user.split('@')[0])
+							this.sendFile(id, pp, 'pp.jpg', text, null, false, {
+								mentions: [user]
+							})
+						}
 					}
 				}
-			}
-			break
-		case 'promote':
-			text = (chat.sPromote || this.spromote || Connection.conn.spromote || '@user ```is now Admin```')
-		// sengaja tanpa break — lanjut ke 'demote'
-		case 'demote':
-			if (!text)
-				text = (chat.sDemote || this.sdemote || Connection.conn.sdemote || '@user ```is no longer Admin```')
-			text = text.replace('@user', '@' + participants[0].split('@')[0])
-			if (chat.detect)
-				this.sendMessage(id, {
-					text,
-					mentions: this.parseMention(text)
-				})
-			break
+				break
+			case 'promote':
+				text = (chat.sPromote || this.spromote || Connection.conn.spromote || '@user ```is now Admin```')
+			// sengaja tanpa break — lanjut ke 'demote'
+			case 'demote':
+				if (!text)
+					text = (chat.sDemote || this.sdemote || Connection.conn.sdemote || '@user ```is no longer Admin```')
+				text = text.replace('@user', '@' + participants[0].split('@')[0])
+				if (chat.detect)
+					this.sendMessage(id, {
+						text,
+						mentions: this.parseMention(text)
+					})
+				break
+		}
+	} catch (e) {
+		console.error('[participantsUpdate]', e)
 	}
 }
 
@@ -1187,7 +1199,7 @@ export async function groupsUpdate(groupsUpdate) {
 	console.log({
 		groupsUpdate
 	})
-	var settinge = db.data.settings[this.user.jid]
+	var settinge = db.data.settings[this.user?.jid] || {}
 	if (settinge.self)
 		return
 	for (var groupUpdate of groupsUpdate) {
@@ -1244,7 +1256,7 @@ Untuk mematikan fitur ini, ketik
 		}))
 		tasks.map(t => t.status === 'rejected' && console.error(t.reason))
 	}
-				}
+}
 
 global.dfail = (type, m, conn) => {
 	var msg = {
