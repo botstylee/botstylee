@@ -3,16 +3,16 @@ import { areJidsSameUser } from '@whiskeysockets/baileys'
 var handler = async (m, { conn, participants, isAdmin, isBotAdmin, isOwner, args }) => {
     // 1. Pastikan ini di dalam grup
     if (!m.isGroup) return m.reply('Command ini hanya bisa digunakan di dalam grup.')
-    
+
     // 2. Cek hak akses (Harus Admin Grup atau Owner Bot)
     if (!isAdmin && !isOwner) return m.reply('Kamu harus menjadi admin grup atau owner bot untuk menggunakan command ini.')
-    
+
     // 3. Cek apakah bot adalah admin
     if (!isBotAdmin) return m.reply('Jadikan bot sebagai admin grup terlebih dahulu agar bisa mengeluarkan anggota.')
 
     // 4. Tentukan Target (Prioritas: Mention -> Reply -> Ketik Nomor)
     var target = null
-    
+
     if (m.mentionedJid && m.mentionedJid.length > 0) {
         target = m.mentionedJid[0]
     } else if (m.quoted) {
@@ -35,7 +35,7 @@ var handler = async (m, { conn, participants, isAdmin, isBotAdmin, isOwner, args
     // 6. Cari data target di metadata grup (untuk validasi admin & mendapatkan JID valid)
     // Kita cocokkan menggunakan JID atau LID
     var targetData = participants.find(p => areJidsSameUser(p.id, target) || p.lid === target)
-    
+
     if (!targetData) {
         return m.reply('Target tidak ditemukan di dalam grup ini.')
     }
@@ -46,9 +46,10 @@ var handler = async (m, { conn, participants, isAdmin, isBotAdmin, isOwner, args
     }
 
     try {
-        // 8. Eksekusi Kick menggunakan conn.kick (otomatis resolve LID ke Nomor)
-        await conn.kick(m.chat, [targetData.id])
-        
+        // 8. Eksekusi Kick — FIX: pakai groupParticipantsUpdate, karena conn.kick
+        //    TIDAK ADA di Baileys (versi lama selalu gagal kick)
+        await conn.groupParticipantsUpdate(m.chat, [targetData.id], 'remove')
+
         await m.reply(`✅ Berhasil mengeluarkan @${targetData.id.split('@')[0]} dari grup.`, null, {
             mentions: [targetData.id]
         })
