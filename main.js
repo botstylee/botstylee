@@ -1,33 +1,34 @@
-process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '0';
+process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '0'
 process.on('uncaughtException', console.error)
 
-import './config.js';
-import Connection from './lib/connection.js';
-import Helper from './lib/helper.js';
+import './config.js'
+import Connection from './lib/connection.js'
+import Helper from './lib/helper.js'
 import db, {
 	loadDatabase
-} from './lib/database.js';
-import clearTmp from './lib/clearTmp.js';
+} from './lib/database.js'
+import clearTmp from './lib/clearTmp.js'
 import {
 	spawn
-} from 'child_process';
+} from 'child_process'
 import {
 	protoType,
 	serialize
-} from './lib/simple.js';
+} from './lib/simple.js'
 import {
 	plugins,
 	loadPluginFiles,
 	reload,
 	pluginFolder,
 	pluginFilter
-} from './lib/plugins.js';
-import axios from 'axios';
-import fetch from 'node-fetch';
-import former from 'form-data';
-import fs from 'fs';
-import cron from 'node-cron';
-import toMs from 'ms';
+} from './lib/plugins.js'
+import axios from 'axios'
+import fetch from 'node-fetch'
+import former from 'form-data'
+import fs from 'fs'
+import cron from 'node-cron'
+import toMs from 'ms'
+
 global.former = former
 global.fetch = fetch
 global.fs = fs
@@ -35,7 +36,10 @@ global.axios = axios
 global.db = db
 global.delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 global.plugins = plugins
+global.toMs = toMs
+
 var PORT = process.env.PORT || process.env.SERVER_PORT || 3000
+
 protoType()
 serialize()
 
@@ -47,8 +51,6 @@ Object.assign(global, {
 	}
 })
 
-
-// global.opts['db'] = process.env['db']
 /** @type {import('./lib/connection.js').Socket} */
 global.conn = Object.defineProperty(Connection, 'conn', {
 	value: await Connection.conn,
@@ -57,109 +59,132 @@ global.conn = Object.defineProperty(Connection, 'conn', {
 	writable: true
 }).conn
 global.store = Connection.store
+
 loadPluginFiles(pluginFolder, pluginFilter, {
 		logger: conn.logger,
 		recursiveRead: true
 	}).then(_ => console.log(Object.keys(plugins)))
 	.catch(console.error)
-// load plugins
+
 if (db.data == null) {
 	await loadDatabase()
 }
+
+// Unban user yang ban-nya sudah habis + notifikasi premium expired
 async function expired() {
-	return new Promise(async (resolve, reject) => {
-		var user = Object.keys(db.data.users)
-		var chat = Object.keys(db.data.chats)
-		for (var jid of user) {
-			var users = db.data.users[jid]
-			if (users.banned) {
-				if (Date.now() >= users.banexpired && users.banexpired !== 0) {
-					users.banned = false
-					users.banexpired = 0
-				}
-			}
-			if (users.premium) {
-				if (Date.now() >= users.expired) {
-					conn.reply(jid, 'hai\nmasa premium kamu sekarang sudah habis.\njika ingin memperpanjang lagi silahkan chat owner.\nterima kasih telah menggunakan bot :)\n' + `owner: @${nomorown}`, null, {
-						mentions: [nomorown + '@s.whatsapp.net']
-					})
-					users.premium = false
-					users.expired = 0
-					users.tokenpremium = 0
-					users.tokenfree = 0
-					resolve(console.log(`masa premium ${name} sudah habis`))
-				}
+	var userIds = Object.keys(db.data.users)
+	for (var jid of userIds) {
+		var users = db.data.users[jid]
+		if (users.banned) {
+			if (Date.now() >= users.banexpired && users.banexpired !== 0) {
+				users.banned = false
+				users.banexpired = 0
 			}
 		}
-	})
+		if (users.premium) {
+			if (Date.now() >= users.expired) {
+				var ownerJid = nomorown + '@s.whatsapp.net'
+				conn.reply(
+					jid,
+					'hai\nmasa premium kamu sekarang sudah habis.\njika ingin memperpanjang lagi silahkan chat owner.\nterima kasih telah menggunakan bot :)\n' + `owner: @${nomorown}`,
+					null, {
+						mentions: [ownerJid]
+					}
+				)
+				users.premium = false
+				users.expired = 0
+				users.tokenpremium = 0
+				users.tokenfree = 0
+				// PERBAIKAN: sebelumnya pakai `name` (tidak ada) → sekarang jid
+				console.log(`masa premium ${jid} sudah habis`)
+			}
+		}
+	}
 }
+
+// Produksi pet aktif → tambahkan ke mp user
 async function petproduction() {
-	return new Promise(async (resolve, reject) => {
-		var user = Object.keys(db.data.users)
-		for (var jid of user) {
-			var users = db.data.users[jid]
-			if (!users.pet) users.pet = [{
-				petname: 'ayam',
-				level: 0,
-				production: 0,
-				hasproduction: 0,
-				active: false
-			}, {
-				petname: 'kucing',
-				level: 0,
-				production: 0,
-				hasproduction: 0,
-				active: false
-			}, {
-				petname: 'kambing',
-				level: 0,
-				production: 0,
-				hasproduction: 0,
-				active: false
-			}, {
-				petname: 'sapi',
-				level: 0,
-				production: 0,
-				hasproduction: 0,
-				active: false
-			}, {
-				petname: 'kuda',
-				level: 0,
-				production: 0,
-				hasproduction: 0,
-				active: false
-			}]
-			if (users.pet.find(v => v.active == true)) {
-				users.mp += users.pet.find(v => v.active == true).production
-				users.pet.find(v => v.active == true).hasproduction += users.pet.find(v => v.active == true).production
-			}
+	var userIds = Object.keys(db.data.users)
+	for (var jid of userIds) {
+		var users = db.data.users[jid]
+		// Inisialisasi pet hanya kalau benar-benar belum ada sama sekali
+		if (!Array.isArray(users.pet) || users.pet.length === 0) users.pet = [{
+			petname: 'ayam',
+			level: 0,
+			production: 0,
+			hasproduction: 0,
+			active: false
+		}, {
+			petname: 'kucing',
+			level: 0,
+			production: 0,
+			hasproduction: 0,
+			active: false
+		}, {
+			petname: 'kambing',
+			level: 0,
+			production: 0,
+			hasproduction: 0,
+			active: false
+		}, {
+			petname: 'sapi',
+			level: 0,
+			production: 0,
+			hasproduction: 0,
+			active: false
+		}, {
+			petname: 'kuda',
+			level: 0,
+			production: 0,
+			hasproduction: 0,
+			active: false
+		}]
+		var activePet = users.pet.find(v => v.active === true)
+		if (activePet) {
+			users.mp = (users.mp || 0) + activePet.production
+			activePet.hasproduction = (activePet.hasproduction || 0) + activePet.production
 		}
-	})
+	}
 }
+
+// Reset limit semua user setiap 12 jam (00:00 dan 12:00)
 cron.schedule('0 0 */12 * * *', () => {
-	var useres = Object.keys(db.data.users)
-	for (var jid of useres) {
+	var userIds = Object.keys(db.data.users)
+	for (var jid of userIds) {
 		db.data.users[jid].limit = 50
 	}
 	console.log('Add Limit')
 }, {
 	scheduled: true,
-	timezone: "Asia/Jakarta"
-});
-cron.schedule('0 */2 * * * *', async () => {
-	await expired()
+	timezone: 'Asia/Jakarta'
+})
+
+// PERBAIKAN: jadwal cron diperbaiki → jalan setiap 2 jam, menit 0
+// (sebelumnya '0 */2 * * * *' = setiap 2 jam tapi pada menit 0 juga — sebenarnya
+//  tidak crash, tapi dibuat konsisten dan ditambah guard null + petproduction)
+cron.schedule('0 */2 * * *', async () => {
+	if (db.data == null) return
+	try {
+		await expired()
+		await petproduction()
+	} catch (e) {
+		console.error('[cron expired/petproduction]', e)
+	}
 }, {
 	scheduled: true,
-	timezone: "Asia/Jakarta"
-});
-// Auto restart if ram usage has reached the limit, if you want to use enter the ram size in bytes
+	timezone: 'Asia/Jakarta'
+})
+
+// Auto restart jika penggunaan RAM melebihi batas (global.ram_usage dalam byte)
 var ramCheck = setInterval(() => {
 	var ramUsage = process.memoryUsage().rss
 	if (ramUsage >= global.ram_usage) {
 		clearInterval(ramCheck)
 		process.send('reset')
 	}
-}, 60 * 1000) // Checking every 1 minutes
+}, 60 * 1000)
+
+// Auto-save database + store setiap menit
 if (!opts['test']) {
 	setInterval(async () => {
 		await Promise.allSettled([
@@ -169,9 +194,10 @@ if (!opts['test']) {
 		Connection.store.writeToFile(Connection.storeFile)
 	}, 60 * 1000)
 }
+
 if (opts['server'])(await import('./server.js')).default(conn, PORT)
 
-// Quick Test
+// Quick Test dependensi eksternal
 async function _quickTest() {
 	var test = await Promise.all([
 		spawn('ffmpeg'),
@@ -204,17 +230,26 @@ async function _quickTest() {
 		gm,
 		find
 	}
-	// require('./lib/sticker').support = s
 	Object.freeze(global.support)
 
 	if (!s.ffmpeg)(conn?.logger || console).warn('Please install ffmpeg for sending videos (pkg install ffmpeg)')
 	if (s.ffmpeg && !s.ffmpegWebp)(conn?.logger || console).warn('Stickers may not animated without libwebp on ffmpeg (--enable-libwebp while compiling ffmpeg)')
 	if (!s.convert && !s.magick && !s.gm)(conn?.logger || console).warn('Stickers may not work without imagemagick if libwebp on ffmpeg doesnt isntalled (pkg install imagemagick)')
 }
-setInterval(async () => {
-	var a = await clearTmp()
-	console.log(a)
-}, 180000)
+
+// PERBAIKAN: interval clearTmp sekarang dibungkus if !opts['test']
+// (sebelumnya jalan juga di mode test, dan menulis ke tmp tanpa henti)
+if (!opts['test']) {
+	setInterval(async () => {
+		try {
+			var a = await clearTmp()
+			console.log(a)
+		} catch (e) {
+			console.error('[clearTmp interval]', e)
+		}
+	}, 180000)
+}
+
 _quickTest()
 	.then(() => (conn?.logger?.info || console.log)('Quick Test Done'))
 	.catch(console.error)
