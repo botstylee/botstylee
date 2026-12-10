@@ -48,7 +48,7 @@
     "convert-size": "^1.2.1",
     "cookie": "^0.4.2",
     "express": "^4.17.3",
-    "file-type": "^16.5.4", 
+    "file-type": "^19.0.0"
     "fluent-ffmpeg": "^2.1.2",
     "google-it": "^1.6.3",
     "got": "11.8.6",
