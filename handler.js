@@ -25,19 +25,18 @@ import db, {
 	loadDatabase
 } from './lib/database.js'
 import Queque from './lib/queque.js'
-
-/** @type {import('@adiwajshing/baileys')} */
-var {
+import {
 	getContentType,
-	proto,
 	WAMessageStubType
-} = (await import('@adiwajshing/baileys')).default
+} from '@whiskeysockets/baileys'
 
 var isNumber = x => typeof x === 'number' && !isNaN(x)
+var delay = ms => new Promise(resolve => setTimeout(resolve, ms))
+
 /**
  * Handle messages upsert
  * @this {import('./lib/connection').Socket}
- * @param {import('@adiwajshing/baileys').BaileysEventMap<unknown>['messages.upsert']} chatUpdate
+ * @param {import('@whiskeysockets/baileys').BaileysEventMap['messages.upsert']} chatUpdate
  */
 export async function handler(chatUpdate) {
 	this.msgqueque = this.msgqueque || new Queque()
@@ -103,8 +102,6 @@ export async function handler(chatUpdate) {
 					user.health = 100
 				if (!isNumber(user.stamina))
 					user.stamina = 100
-				if (!isNumber(user.limit))
-					user.limit = 0
 				if (!isNumber(user.potion))
 					user.potion = 0
 				if (!isNumber(user.trash))
@@ -155,7 +152,6 @@ export async function handler(chatUpdate) {
 					user.sand = 0
 				if (!isNumber(user.upgrader))
 					user.upgrader = 0
-
 
 				//chest
 				if (!isNumber(user.common))
@@ -253,7 +249,7 @@ export async function handler(chatUpdate) {
 				if (!isNumber(user.kyubilastfeed))
 					user.kyubilastfeed = 0
 
-				//toold
+				//tools
 				if (!isNumber(user.armor))
 					user.armor = 0
 				if (!isNumber(user.armordurability))
@@ -329,7 +325,7 @@ export async function handler(chatUpdate) {
 					user.kentanggoreng = 0
 				if (!isNumber(user.jagungbakar))
 					user.jagungbakar = 0
-				if (!isNumber(user.gadodado))
+				if (!isNumber(user.gadogado))
 					user.gadogado = 0
 				if (!isNumber(user.sop))
 					user.sop = 0
@@ -390,7 +386,7 @@ export async function handler(chatUpdate) {
 				if (!isNumber(user.seedkubis))
 					user.seedkubis = 0
 
-				//database berburu
+				//hasil buruan laut
 				if (!isNumber(user.as))
 					user.as = 0
 				if (!isNumber(user.paus))
@@ -418,6 +414,7 @@ export async function handler(chatUpdate) {
 				if (!isNumber(user.orca))
 					user.orca = 0
 
+				//hasil buruan darat
 				if (!isNumber(user.banteng))
 					user.banteng = 0
 				if (!isNumber(user.harimau))
@@ -457,7 +454,8 @@ export async function handler(chatUpdate) {
 					user.limitjoinfree = 1
 				if (!('pasangan' in user))
 					user.pasangan = ''
-			} else
+					}
+			else
 				db.data.users[m.sender] = {
 					exp: 0,
 					limit: 10,
@@ -480,7 +478,6 @@ export async function handler(chatUpdate) {
 					fullatm: 0,
 					health: 100,
 					stamina: 100,
-					limit: 100,
 					potion: 10,
 					trash: 0,
 					wood: 0,
@@ -564,7 +561,7 @@ export async function handler(chatUpdate) {
 					horse: 0,
 					horseexp: 0,
 					cat: 0,
-					catngexp: 0,
+					catexp: 0,
 					fox: 0,
 					foxexp: 0,
 					dog: 0,
@@ -611,7 +608,6 @@ export async function handler(chatUpdate) {
 					axe: 0,
 					axedurability: 0,
 
-					lastclaim: 0,
 					lastadventure: 0,
 					lastfishing: 0,
 					lastdungeon: 0,
@@ -691,7 +687,7 @@ export async function handler(chatUpdate) {
 					chat.antiToxic = false
 				if (!('reminder' in chat))
 					chat.reminder = false
-				if (!('nofirtex' in chat))
+				if (!('nofirtext' in chat))
 					chat.nofirtext = false
 				if (!('groupexpired' in chat))
 					chat.groupexpired = false
@@ -715,7 +711,7 @@ export async function handler(chatUpdate) {
 					viewonce: false,
 					antiToxic: false,
 					reminder: false,
-					nofirtex: false,
+					nofirtext: false,
 					groupexpired: false,
 					expired: 0,
 				}
@@ -784,34 +780,32 @@ export async function handler(chatUpdate) {
 		var users = db.data.users[m.sender]
 		var stp = m.messageStubType ? WAMessageStubType[m.messageStubType] : ''
 		var settinges = db.data.settings[this.user.jid]
-		if (settinges.restrict && enable.nofirtek && !m.fromMe && m.isGroup && isBotAdmin) {
-			if (!m.fromMe && m.text.match(/(৭৭৭|๒๒๒|؋.ᄻ.ྜྷ.ᇸ.ྙ|๖ۣۜy๖ۣۜF๖ۣۜr๖|๑๑๑|৭৭৭৭৭৭৭৭|๑๑๑๑๑๑๑๑|ผิดุท้่เึางืผิดุท้่เึางื|๒๒๒๒๒๒๒๒|ผิดุท้่เึางืผิดุท้่เึางื)/gi) && m.text.length >= 66255 || stp == "OVERSIZED") {
-				conn.reply(m.chat, " ngapain ngirim firtex bang😅☝", m)
+		if (settinges.restrict && enable.nofirtext && !m.fromMe && m.isGroup && isBotAdmin) {
+			if (m.text.match(/(৭৭৭|๒๒๒|؋.ᄻ.ྜྷ.ᇸ.ྙ|๖ۣۜy๖ۣۜF๖ۣۜr๖|๑๑๑|৭৭৭৭৭৭৭৭|๑๑๑๑๑๑๑๑|ผิดุท้่เึางืผิดุท้่เึางื|๒๒๒๒๒๒๒๒|ผิดุท้่เึางืผิดุท้่เึางื)/gi) && m.text.length >= 66255 || stp == "OVERSIZED") {
+				this.reply(m.chat, " ngapain ngirim firtex bang😅☝", m)
 				await delay(2000)
-				//conn.reply(m.chat, "kamu harus di kick sih bang", false)
-				//await delay(2000)
-				conn.groupParticipantsUpdate(m.chat, [m.sender], 'remove')
+				await this.groupParticipantsUpdate(m.chat, [m.sender], 'remove')
 			}
 		}
 		if (settinges.restrict && enable.antiToxic && !m.fromMe && m.isGroup && !isAdmin && !isOwner && isBotAdmin) {
-			if (!m.fromMe && m.text.match(/(asadebangsat|Dakjal|anak setan|ngntd|ngentot|jancuk|kuntul|babi|kampang|kenthu|tempik|kimak|patek|kondom|bugil|seks|sex|sexy|tai|Tai|jancok|jembut|bokep|xnxx|xxx|xvideos|xvid|jilboob|seksi|Anjing|Babi|Kunyuk|Bajingan|Bangsat|Kampret|Kontol|Memek|Ngentot|Pentil|Perek|Pepek|Pecun|Bencong|Banci|Maho|Sinting|Lonte|Hencet|Taptei|Kampang|Keparat|Bejad|Gembel|Brengsek|Taek|Anjrit|Fuck|Tetek|Ngulum|Jembut|Totong|Kolop|Pukimak|bacot|Bacot|Juancok|asw|Bodat|Heang|Jancuk|Burit|Titit|Nenen|Bejat|Silit|Sempak|Fucking|Asshole|Bitch|Penis|Vagina|Klitoris|Kelentit|Borjong|Dancuk|anjg|Anjg|Bcd|bct|Bgsd|Bgst|bgsd|bgst|ajg|tolol|Tolol|Pantek|kondom|Teho|Bejat|Pantat|Bagudung|Babami|Kanciang|Bungul|Idiot|Kimak|Henceut|Kacuk|pukimak|goblok|bodo|Pussy|ngewe|Dick|Damn|Assu|tempek|celeng|shit|jingan|ngentot anjing ngewe|Dont use unlisted command|kontol|ngentod|colmek|alat vital|bangkinang|tits|tetek|coli|ngocok peli|ANJING!!!|kntl|ngtd|anying|amjin|sikontol|bang bros|ngocok|toket|A n j i n g|Tahi|anjass|biadap|bbii|biadab|Tomlol|dongo|dungu|anjk|bcot|BURUNG KECIL JAN SOK KERAS:V|nude|p3n1s|p3nis)/gi)) {
-				await conn.sendPresenceUpdate('composing', m.chat)
-				var cBad = db.data.users[m.sender].warn += 1
+			if (m.text.match(/(asadebangsat|Dakjal|anak setan|ngntd|ngentot|jancuk|kuntul|babi|kampang|kenthu|tempik|kimak|patek|kondom|bugil|seks|sex|sexy|tai|Tai|jancok|jembut|bokep|xnxx|xxx|xvideos|xvid|jilboob|seksi|Anjing|Babi|Kunyuk|Bajingan|Bangsat|Kampret|Kontol|Memek|Ngentot|Pentil|Perek|Pepek|Pecun|Bencong|Banci|Maho|Sinting|Lonte|Hencet|Taptei|Kampang|Keparat|Bejad|Gembel|Brengsek|Taek|Anjrit|Fuck|Tetek|Ngulum|Jembut|Totong|Kolop|Pukimak|bacot|Bacot|Juancok|asw|Bodat|Heang|Jancuk|Burit|Titit|Nenen|Bejat|Silit|Sempak|Fucking|Asshole|Bitch|Penis|Vagina|Klitoris|Kelentit|Borjong|Dancuk|anjg|Anjg|Bcd|bct|Bgsd|Bgst|bgsd|bgst|ajg|tolol|Tolol|Pantek|kondom|Teho|Bejat|Pantat|Bagudung|Babami|Kanciang|Bungul|Idiot|Kimak|Henceut|Kacuk|pukimak|goblok|bodo|Pussy|ngewe|Dick|Damn|Assu|tempek|celeng|shit|jingan|ngentot anjing ngewe|Dont use unlisted command|kontol|ngentod|colmek|alat vital|bangkinang|tits|tetek|coli|ngocok peli|ANJING!!!|kntl|ngtd|anying|amjin|sikontol|bang bros|ngocok|toket|A n j i n g|Tahi|anjass|biadap|bbii|biadab|Tomlol|dongo|dungu|anjk|bcot|BURUNG KECIL JAN SOK KERAS:V|nude|p3n1s|p3nis)/gi)) {
+				await this.sendPresenceUpdate('composing', m.chat)
+				db.data.users[m.sender].warn += 1
 				var warning = db.data.users[m.sender].warn
 				if (warning >= 6) {
-					conn.reply(m.chat, `*Over badword!*\nyou will be removed after 3 second`, m).then(() => {
+					this.reply(m.chat, `*Over badword!*\nyou will be removed after 3 second`, m).then(() => {
 						setTimeout(() => {
-							conn.groupParticipantsUpdate(m.chat, [m.sender], 'remove')
+							this.groupParticipantsUpdate(m.chat, [m.sender], 'remove')
 						}, 2000)
 						db.data.users[m.sender].warn = 0
 					})
 				} else {
-					conn.reply(m.chat, `*⺀ BADWORD DETECTOR ⺀*\n\n*Kamu mendapat peringatan : [ ${warning} / 6 ]*\n\n*Jangan berkata kasar atau menggunakan kalimat sampah sebanyak 6x atau kamu akan dikeluarkan dari grup secara otomatis.*\n\n▌│█║▌║▌║║▌║▌║█│▌▌│█║`, m)
+					this.reply(m.chat, `*⺀ BADWORD DETECTOR ⺀*\n\n*Kamu mendapat peringatan : [ ${warning} / 6 ]*\n\n*Jangan berkata kasar atau menggunakan kalimat sampah sebanyak 6x atau kamu akan dikeluarkan dari grup secara otomatis.*\n\n▌│█║▌║▌║║▌║▌║█│▌▌│█║`, m)
 				}
 			}
 		}
 		if (!m.fromMe && m.text.match(/(makasi|thanks|thank|terima kasih|suwon)/gi)) {
-			conn.reply(m.chat, "hooh😅👆", false)
+			this.reply(m.chat, "hooh😅👆", false)
 		}
 		var ___dirname = path.join(path.dirname(fileURLToPath(
 			import.meta.url)), './plugins')
@@ -830,7 +824,6 @@ export async function handler(chatUpdate) {
 						__filename
 					})
 				} catch (e) {
-					// if (typeof e === 'string') continue
 					console.error(e)
 					for (var [jid] of global.owner.filter(([number, _, isDeveloper]) => isDeveloper && number)) {
 						var data = (await this.onWhatsApp(jid))[0] || {}
@@ -839,17 +832,11 @@ export async function handler(chatUpdate) {
 					}
 				}
 			}
-			/*if (!opts['restrict'])
-				if (plugin.tags && plugin.tags.includes('admin')) {
-					// global.dfail('restrict', m, this)
-					continue
-				}*/
 			var strict = db.data.settings[this.user.jid].restrict
 			if (!strict) {
 				db.data.chats[m.chat].antiToxic = false
 				db.data.chats[m.chat].antiLink = false
 				if (plugin.tags && plugin.tags.includes('admin')) {
-					// global.dfail('restrict', m, this)
 					continue
 				}
 			}
@@ -970,9 +957,6 @@ export async function handler(chatUpdate) {
 				}
 				m.isCommand = true
 				var xp = 'exp' in plugin ? parseInt(plugin.exp) : 17 // XP Earning per command
-				/* if (xp > 200)
-				     m.reply('Ngecit -_-') // Hehehe
-				 else*/
 				m.exp += xp
 				if (!isPrems && plugin.limit && db.data.users[m.sender].limit < plugin.limit * 1) {
 					this.reply(m.chat, `Limit anda habis, silahkan beli melalui *${usedPrefix}buy\n*atau tunggu besok*`, m)
@@ -1026,7 +1010,6 @@ export async function handler(chatUpdate) {
 						m.reply(text)
 					}
 				} finally {
-					// m.reply(util.format(_user))
 					if (typeof plugin.after === 'function') {
 						try {
 							await plugin.after.call(this, m, extra)
@@ -1047,7 +1030,6 @@ export async function handler(chatUpdate) {
 			var id = m.id
 			this.msgqueque.unqueue(id)
 		}
-		//console.log(db.data.users[m.sender])
 		var user, stats = db.data.stats
 		if (m) {
 			if (m.sender && (user = db.data.users[m.sender])) {
@@ -1089,6 +1071,8 @@ export async function handler(chatUpdate) {
 		} catch (e) {
 			console.log(m, m.quoted, e)
 		}
+		// CATATAN: perilaku asli — semua pesan selalu ditandai dibaca.
+		// Kalau mau hanya saat autoread aktif, hapus baris di bawah ini.
 		await this.readMessages([m.key])
 		if (opts['autoread'])
 			await this.readMessages([m.key])
@@ -1099,7 +1083,7 @@ export async function handler(chatUpdate) {
 /**
  * Handle groups participants update
  * @this {import('./lib/connection').Socket}
- * @param {import('@adiwajshing/baileys').BaileysEventMap<unknown>['group-participants.update']} groupsUpdate 
+ * @param {import('@whiskeysockets/baileys').BaileysEventMap['group-participants.update']} groupsUpdate
  */
 export async function participantsUpdate({
 	id,
@@ -1115,7 +1099,7 @@ export async function participantsUpdate({
 		await loadDatabase()
 	var chat = db.data.chats[id] || {}
 	var text = ''
-	log({
+	console.log({
 		id,
 		participants,
 		action
@@ -1141,6 +1125,7 @@ export async function participantsUpdate({
 			break
 		case 'promote':
 			text = (chat.sPromote || this.spromote || Connection.conn.spromote || '@user ```is now Admin```')
+		// sengaja tanpa break — lanjut ke 'demote'
 		case 'demote':
 			if (!text)
 				text = (chat.sDemote || this.sdemote || Connection.conn.sdemote || '@user ```is no longer Admin```')
@@ -1157,10 +1142,10 @@ export async function participantsUpdate({
 /**
  * Handle groups update
  * @this {import('./lib/connection').Socket}
- * @param {import('@adiwajshing/baileys').BaileysEventMap<unknown>['groups.update']} groupsUpdate 
+ * @param {import('@whiskeysockets/baileys').BaileysEventMap['groups.update']} groupsUpdate
  */
 export async function groupsUpdate(groupsUpdate) {
-	log({
+	console.log({
 		groupsUpdate
 	})
 	var settinge = db.data.settings[this.user.jid]
@@ -1186,10 +1171,10 @@ export async function groupsUpdate(groupsUpdate) {
 
 /**
  * @this {import('./lib/connection').Socket}
- * @param {import('@adiwajshing/baileys').BaileysEventMap<unknown>['messages.delete']} message 
+ * @param {import('@whiskeysockets/baileys').BaileysEventMap['messages.delete']} message
  */
 export async function deleteUpdate(message) {
-	log(message)
+	console.log(message)
 	if (Array.isArray(message.keys) && message.keys.length > 0) {
 		var tasks = await Promise.allSettled(message.keys.map(async (key) => {
 			if (key.fromMe || key.remoteJid == "status@broadcast") return
@@ -1220,8 +1205,7 @@ Untuk mematikan fitur ini, ketik
 		}))
 		tasks.map(t => t.status === 'rejected' && console.error(t.reason))
 	}
-}
-
+				}
 
 global.dfail = (type, m, conn) => {
 	var msg = {
