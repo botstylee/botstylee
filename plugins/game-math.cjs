@@ -1,7 +1,6 @@
 var handler = async (m, { conn, args, usedPrefix, command }) => {
-    // FIX: Tambahkan cek fitur game aktif di grup
-    if (m.isGroup && !db.data.chats[m.chat].antiGame) {
-        return m.reply(`Fitur *GAME* belum aktif di grup ini\n\nAktifkan Fitur ini dengan menulis *.enable game*`)
+    if (m.isGroup && !db.data.chats[m.chat]?.game) {
+        return m.reply(`Fitur *GAME* belum aktif di grup ini\n\nAktifkan dengan *.enable game*`)
     }
 
     conn.math = conn.math ? conn.math : {}
@@ -12,7 +11,7 @@ var handler = async (m, { conn, args, usedPrefix, command }) => {
 contoh:
 ${usedPrefix}math hard
 `.trim())
-    
+
     var mode = args[0].toLowerCase()
     if (!(mode in modes)) return m.reply(`
     ┌─〔 Mode 〕
@@ -24,7 +23,7 @@ ${usedPrefix}math hard
 
     var id = m.chat
     if (id in conn.math) return conn.reply(m.chat, 'Masih ada soal belum terjawab di chat ini', conn.math[id][0])
-    
+
     var math = genMath(mode)
     conn.math[id] = [
         await conn.reply(m.chat, `Berapa hasil dari *${math.str}*?\n\nTimeout: ${(math.time / 1000).toFixed(2)} detik\nBonus Jawaban Benar: ${math.bonus} MP`, m),
@@ -39,7 +38,7 @@ ${usedPrefix}math hard
 handler.help = ['math *mode*']
 handler.tags = ['game']
 handler.command = /^math/i
-handler.group = true // FIX: Wajib grup
+handler.group = true
 
 module.exports = handler
 
@@ -53,12 +52,7 @@ var modes = {
     impossible2: [-9999999, 9999999, -9999, 9999, '/', 120000, 15000]
 }
 
-var operators = {
-    '+': '+',
-    '-': '-',
-    '*': '×',
-    '/': '÷'
-}
+var operators = { '+': '+', '-': '-', '*': '×', '/': '÷' }
 
 function genMath(mode) {
     var [a1, a2, b1, b2, ops, time, bonus] = modes[mode]
@@ -66,23 +60,14 @@ function genMath(mode) {
     var b = randomInt(b1, b2)
     var op = pickRandom([...ops])
     var result = (new Function(`return ${a} ${op.replace('/', '*')} ${b < 0 ? `(${b})` : b}`))()
-    if (op == '/')[a, result] = [result, a]
-    return {
-        str: `${a} ${operators[op]} ${b}`,
-        mode,
-        time,
-        bonus,
-        result
-    }
+    if (op == '/') [a, result] = [result, a]
+    return { str: `${a} ${operators[op]} ${b}`, mode, time, bonus, result }
 }
 
 function randomInt(from, to) {
-    if (from > to)[from, to] = [to, from]
-    from = Math.floor(from)
-    to = Math.floor(to)
+    if (from > to) [from, to] = [to, from]
+    from = Math.floor(from); to = Math.floor(to)
     return Math.floor((to - from) * Math.random() + from)
 }
 
-function pickRandom(list) {
-    return list[Math.floor(Math.random() * list.length)]
-}
+function pickRandom(list) { return list[Math.floor(Math.random() * list.length)] }
