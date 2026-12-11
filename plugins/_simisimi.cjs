@@ -1,245 +1,152 @@
-// ============================================================
-//  _simisimi.cjs — SimiSimi / Dola AI auto-chat (CommonJS)
-//  Perbaikan "cuma bales 2x lalu berhenti" + MODE BUCIN:
-//   • chatId sesi kedaluwarsa tidak lagi membunuh balasan:
-//     jawaban kosong saat pakai chatId → sesi dibuang,
-//     otomatis coba lagi dengan sesi baru (newChat)
-//   • sesi chatMemory punya TTL 30 menit + dibersihkan berkala
-//   • cooldown HANYA dihitung kalau balasan BERHASIL terkirim
-//   • kunci per-chat: pesan baru di-skip selagi jawaban lama
-//     masih diproses (anti dobel-request)
-//   • MODE BUCIN: pesan sayang-sayangan (sayang/cinta/kangen/
-//     love/❤️😘 dst) dibalas dengan gaya pacar ROMANTIS —
-//     dan tetap dibalas mesra dari daftar cadangan walau
-//     server AI sedang down
-//   • bot "mengetik…" dulu sebelum membalas (lebih hidup)
-// ============================================================
-
 var handler = m => m
 
-// ── OPSI ────────────────────────────────────────────────────
-var COOLDOWN_MS = 3 * 1000 // jeda minimal antar balasan per chat
-var API_TIMEOUT = 45 * 1000 // timeout request API
-var MAX_RETRIES = 3 // percobaan ulang kalau API error / jawaban kosong
-var SESSION_TTL = 30 * 60 * 1000 // sesi chatId dianggap basi setelah 30 menit
+var COOLDOWN_MS = 1500 // dipercepat agar bot lebih responsif
+var API_TIMEOUT = 30000
+var MAX_RETRIES = 2
 var API_URL = 'https://api.omegatech.app/api/ai/Dola'
 
-// ── MODE BUCIN ──────────────────────────────────────────────
-// Kata / emoji pemicu mode romantis
-var BUCIN_REGEX = /\b(sayang+|ayang|ayank|cint[aiu]|kangen|rindu|lopyou|love ?you|i ?love|mwa+h?|muah+|beb+|baby|babe|pacar|jodoh|nikah|menikah|cantik|ganteng|manis|imut|gemes|miss ?you|pusing ?kangen)\b|[❤️💕💖💗💝💘😘😍🥰💋🫶]/i
+var BUCIN_REGEX = /\b(sayang+|ayang|ayank|cint[aiu]|kangen|rindu|lopyou|love ?you|i ?love|mwa+h?|muah+|beb+|baby|babe|pacar|jodoh|nikah|menikah|cantik|ganteng|manis|imut|gemes|miss ?you)\b|[❤️💕💖💗💝💘😘😍🥰💋🫶]/i
 
-// Instruksi persona yang disisipkan ke AI saat mode bucin aktif
 var ROMANTIC_PREFIX = 'Kamu adalah kekasih yang sangat bucin, romantis, manis, dan perhatian. Balas pesan berikut dengan gaya pacar yang sayang banget: hangat, sedikit manja, pakai panggilan "sayang", maksimal 2-3 kalimat, jangan pernah mengaku sebagai AI. Pesan: '
 
-// Balasan romantis cadangan kalau API benar-benar gagal —
-// supaya pesan bucin TIDAK PERNAH diangin-anginkan
 var ROMANTIC_FALLBACK = [
-	'Aduhh kamu tuh ya… bikin aku senyum-senyum sendiri 🥰 Aku sayang banget sama kamu ❤️',
-	'Iya sayang, aku juga kangen kamu banget 😘 Jangan pergi jauh-jauh ya…',
-	'Kamu itu rumah buat aku 💕 Peluk virtual dulu ya 🤗❤️',
-	'Sayang, kamu tahu nggak? Setiap chat dari kamu bikin hari aku jadi indah 🥹💖',
-	'Aww, kamu manis banget sih 😍 Aku makin sayang deh 💗',
-	'Peluuuk 🫂 Aku di sini terus buat kamu, sayangku ❤️',
-	'Kamu + aku = selamanya, ya? 😘💍',
-	'Jangan gitu dong… aku jadi makin jatuh cinta 🥰💘'
+    'Aduhh kamu tuh ya… bikin aku senyum-senyum sendiri 🥰 Aku sayang banget sama kamu ❤️',
+    'Iya sayang, aku juga kangen kamu banget 😘 Jangan pergi jauh-jauh ya…',
+    'Kamu itu rumah buat aku 💕 Peluk virtual dulu ya 🤗❤️',
+    'Sayang, kamu tahu nggak? Setiap chat dari kamu bikin hari aku jadi indah 🥹💖',
+    'Aww, kamu manis banget sih 😍 Aku makin sayang deh 💗',
+    'Peluuuk 🫂 Aku di sini terus buat kamu, sayangku ❤️'
 ]
 
-// ── STATE ───────────────────────────────────────────────────
-var lastReply = new Map() // m.chat -> timestamp balasan terakhir
-var chatMemory = new Map() // m.chat -> { id: chatId, at: timestamp }
-var processing = new Set() // m.chat yang sedang menunggu jawaban AI
+var lastReply = new Map()
+var processing = new Set()
 
-// Bersih-bersih berkala supaya Map tidak bengkak
 setInterval(() => {
-	var now = Date.now()
-	for (var [chatId, time] of lastReply) {
-		if (now - time > 60 * 1000) lastReply.delete(chatId)
-	}
-	for (var [chatId, sesi] of chatMemory) {
-		if (!sesi || now - sesi.at > SESSION_TTL) chatMemory.delete(chatId)
-	}
-}, 60 * 1000).unref()
+    var now = Date.now()
+    for (var [chatId, time] of lastReply) {
+        if (now - time > 30000) lastReply.delete(chatId)
+    }
+}, 60000).unref()
 
-// ── HELPERS ─────────────────────────────────────────────────
 function isCommand(text) {
-	if (!text) return false
-	var prefix = global.prefix
-	if (prefix instanceof RegExp) return prefix.test(text)
-	if (typeof prefix === 'string' && prefix.length) return text.startsWith(prefix)
-	return /^[.!#/]/.test(text)
+    if (!text) return false
+    var prefix = global.prefix
+    if (prefix instanceof RegExp) return prefix.test(text)
+    if (typeof prefix === 'string' && prefix.length) return text.startsWith(prefix)
+    return /^[.!#/]/.test(text)
 }
 
-var delay = ms => new Promise(resolve => setTimeout(resolve, ms))
-
-function pick(arr) {
-	return arr[Math.floor(Math.random() * arr.length)]
-}
+function pick(arr) { return arr[Math.floor(Math.random() * arr.length)] }
 
 function getAxios() {
-	if (global.axios) return global.axios
-	try {
-		global.axios = require('axios')
-		return global.axios
-	} catch (e) {
-		return null
-	}
+    if (global.axios) return global.axios
+    try { global.axios = require('axios'); return global.axios } catch (e) { return null }
 }
 
-// Ambil jawaban dari berbagai bentuk respons API
+// Ekstrak jawaban dari berbagai bentuk respons (Dola API bisa tidak konsisten)
 function extractAnswer(data) {
-	if (!data) return ''
-	if (typeof data === 'string') return data
-	var ans = data.answer || data.result || data.response || data.message || data.text || ''
-	return typeof ans === 'string' ? ans : ''
+    if (!data) return ''
+    if (typeof data === 'string') return data
+    // Coba semua field yang mungkin
+    var candidates = [
+        data.answer, data.result, data.response, data.message, data.text,
+        data.data?.answer, data.data?.result, data.data?.response, data.data?.text,
+        data.choices?.[0]?.message?.content,
+        data.data?.choices?.[0]?.message?.content
+    ]
+    for (var c of candidates) {
+        if (typeof c === 'string' && c.trim()) return c.trim()
+    }
+    return ''
 }
 
-// Satu kali panggil API. chatId boleh null → sesi baru.
-async function callApi(text, chatId) {
-	var axios = getAxios()
-	if (!axios) throw new Error('axios tidak tersedia')
-	var params = {
-		action: 'chat',
-		text: text
-	}
-	if (chatId) params.chatId = chatId
-	else params.newChat = true
-	var res = await axios.get(API_URL, {
-		params,
-		timeout: API_TIMEOUT,
-		headers: {
-			'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
-		}
-	})
-	var data = res.data && res.data.data ? res.data.data : res.data
-	return {
-		answer: extractAnswer(data).trim(),
-		chatId: (data && data.chatId) || chatId || null
-	}
+async function callApi(text) {
+    var axios = getAxios()
+    if (!axios) throw new Error('axios tidak tersedia')
+    // Selalu pakai newChat agar tidak bergantung pada chatId yang mungkin hilang
+    var res = await axios.get(API_URL, {
+        params: { action: 'chat', text: text, newChat: true },
+        timeout: API_TIMEOUT,
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
+    })
+    var data = res.data
+    return extractAnswer(data)
 }
 
-// Tanya AI dengan retry + fallback sesi baru.
-// Return: string jawaban, atau null kalau benar-benar gagal.
-async function askAI(chat, text) {
-	var sesi = chatMemory.get(chat)
-	if (sesi && (Date.now() - sesi.at > SESSION_TTL)) {
-		chatMemory.delete(chat)
-		sesi = null
-	}
-
-	for (var attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-		try {
-			var out = await callApi(text, sesi ? sesi.id : null)
-			if (out.answer) {
-				if (out.chatId) chatMemory.set(chat, {
-					id: out.chatId,
-					at: Date.now()
-				})
-				return out.answer
-			}
-			console.error(`[simisimi] Jawaban kosong (percobaan ${attempt}, sesi: ${sesi ? 'lama' : 'baru'})`)
-			// Jawaban kosong saat pakai chatId lama = sesi kedaluwarsa
-			// → buang sesi, coba lagi dengan sesi baru
-			if (sesi) {
-				console.log('[simisimi] Sesi lama dibuang, coba sesi baru…')
-				chatMemory.delete(chat)
-				sesi = null
-				continue
-			}
-			if (attempt < MAX_RETRIES) await delay(2000)
-		} catch (err) {
-			console.error(`[simisimi] API error (percobaan ${attempt}):`, err && err.message || err)
-			if (attempt < MAX_RETRIES) await delay(2000)
-		}
-	}
-	return null
+async function askAI(text) {
+    for (var attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+        try {
+            var answer = await callApi(text)
+            if (answer) return answer
+            console.error(`[simisimi] Respons kosong (percobaan ${attempt})`)
+            if (attempt < MAX_RETRIES) await new Promise(r => setTimeout(r, 1500))
+        } catch (err) {
+            console.error(`[simisimi] API error (percobaan ${attempt}):`, err?.message || err)
+            if (attempt < MAX_RETRIES) await new Promise(r => setTimeout(r, 1500))
+        }
+    }
+    return null
 }
 
-// ── HANDLER ─────────────────────────────────────────────────
 handler.all = async function(m) {
-	try {
-		if (m.isBaileys || !m.message || m.fromMe) return
-		if (typeof m.text !== 'string' || !m.text.trim()) return
-		if (isCommand(m.text)) return
+    try {
+        if (m.isBaileys || !m.message || m.fromMe) return
+        if (typeof m.text !== 'string' || !m.text.trim()) return
+        if (isCommand(m.text)) return
 
-		var database = global.db
-		if (!database || !database.data) return
+        var database = global.db
+        if (!database || !database.data) return
 
-		var chat = (database.data.chats && database.data.chats[m.chat]) || {}
-		var user = (database.data.users && database.data.users[m.sender]) || {}
+        var chat = (database.data.chats && database.data.chats[m.chat]) || {}
+        var user = (database.data.users && database.data.users[m.sender]) || {}
 
-		var isPrivate = !m.isGroup
-		var isGroupEnabled = m.isGroup && chat.simi === true
-		if (!isPrivate && !isGroupEnabled) return
-		if (chat.isBanned || user.banned) return
+        var isPrivate = !m.isGroup
+        // Di private: SELALU aktif. Di grup: harus chat.simi === true
+        if (!isPrivate && chat.simi !== true) return
+        if (chat.isBanned || user.banned) return
 
-		// Anti-dobel: satu chat hanya satu request AI dalam satu waktu
-		if (processing.has(m.chat)) return
+        if (processing.has(m.chat)) return
 
-		var now = Date.now()
-		var last = lastReply.get(m.chat) || 0
-		if (now - last < COOLDOWN_MS) return
-		// Cooldown sengaja TIDAK dipasang di sini — dipasang HANYA
-		// setelah balasan berhasil terkirim
+        var now = Date.now()
+        var last = lastReply.get(m.chat) || 0
+        if (now - last < COOLDOWN_MS) return
 
-		processing.add(m.chat)
-		try {
-			var text = m.text.trim()
+        processing.add(m.chat)
+        try {
+            var text = m.text.trim()
+            var isBucin = BUCIN_REGEX.test(text)
+            var prompt = isBucin ? ROMANTIC_PREFIX + text : text
 
-			// ── DETEKSI MODE BUCIN ──
-			var isBucin = BUCIN_REGEX.test(text)
-			var prompt = isBucin ? ROMANTIC_PREFIX + text : text
-			if (isBucin) console.log('[simisimi] Mode bucin aktif 💕')
+            // Tampilkan "mengetik" agar terasa hidup
+            if (typeof this.sendPresenceUpdate === 'function') {
+                this.sendPresenceUpdate('composing', m.chat).catch(() => {})
+            }
 
-			// Bot "mengetik…" supaya terasa hidup
-			if (typeof this.sendPresenceUpdate === 'function') {
-				this.sendPresenceUpdate('composing', m.chat).catch(() => {})
-			}
+            var reply = await askAI(prompt)
 
-			var reply = await askAI(m.chat, prompt)
+            // Fallback bucin jika API gagal total
+            if (!reply && isBucin) {
+                reply = pick(ROMANTIC_FALLBACK)
+                console.log('[simisimi] API down — balasan bucin cadangan dipakai')
+            }
 
-			if (!reply && isBucin) {
-				// API gagal total, tapi pesan bucin TETAP dibalas mesra
-				reply = pick(ROMANTIC_FALLBACK)
-				console.log('[simisimi] API down — balasan bucin cadangan dipakai')
-			}
+            if (!reply) {
+                console.error('[simisimi] AI tidak menjawab setelah semua percobaan')
+                // Jangan kirim error agar chat tidak terganggu; diam saja atau beri respons singkat
+                if (isPrivate) {
+                    await this.sendMessage(m.chat, { text: '⚡ _Sebentar ya, aku lagi mikir…_' }, { quoted: m }).catch(() => {})
+                }
+                return
+            }
 
-			if (!reply) {
-				console.error('[simisimi] AI tidak menjawab setelah semua percobaan')
-				if (isPrivate) {
-					await this.sendMessage(m.chat, {
-						text: '⚠️ _Maaf, server AI sedang sibuk. Coba lagi beberapa detik lagi._'
-					}, {
-						quoted: m
-					}).catch(() => {})
-				}
-				return // tanpa cooldown → user bisa langsung coba lagi
-			}
-
-			try {
-				await this.sendMessage(m.chat, {
-					text: reply
-				}, {
-					quoted: m
-				})
-			} catch (sendError) {
-				// Gagal kirim = masalah koneksi Baileys, BUKAN masalah AI
-				console.error('[simisimi] Gagal kirim balasan:', sendError && sendError.message || sendError)
-				try {
-					await m.reply(reply)
-				} catch (e2) {
-					console.error('[simisimi] Fallback m.reply juga gagal:', e2 && e2.message || e2)
-					return // kirim gagal total → jangan kena cooldown
-				}
-			}
-
-			// Balasan BERHASIL terkirim → baru pasang cooldown
-			lastReply.set(m.chat, Date.now())
-		} finally {
-			processing.delete(m.chat)
-		}
-	} catch (e) {
-		console.error('[simisimi] Error utama:', e && e.message || e)
-	}
+            await this.sendMessage(m.chat, { text: reply }, { quoted: m })
+            lastReply.set(m.chat, Date.now())
+        } finally {
+            processing.delete(m.chat)
+        }
+    } catch (e) {
+        console.error('[simisimi] Error utama:', e?.message || e)
+    }
 }
 
 module.exports = handler
