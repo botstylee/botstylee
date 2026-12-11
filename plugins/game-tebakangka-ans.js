@@ -1,58 +1,42 @@
 var handler = m => m
-handler.before = async function(m) {
-	var id = m.sender
-	if (!m.text)
-		return !0
-	conn.tebakangka = conn.tebakangka ? conn.tebakangka : {}
-	if (!(id in conn.tebakangka))
-		return !0 //conn.reply(m.chat, 'Soal itu telah berakhir', m)
-	if (m.sender in conn.tebakangka && !isNaN(m.text)) {
-		var isSurrender = /^((me)?nyerah|surr?ender)$/i.test(m.text)
-		if (isSurrender) {
-			clearTimeout(conn.tebakangka[id].tot)
-			delete conn.tebakangka[id]
-			return conn.reply(m.chat, '*Yah Menyerah :( !*', m)
-		}
-		var json = JSON.parse(JSON.stringify(conn.tebakangka[id].json))
-		// m.reply(JSON.stringify(json, null, '\t'))
-		if (m.text == json.target) {
-			db.data.users[m.sender].mp += conn.tebakangka[id].poin
-			conn.reply(m.chat, `*[ m e n a n g ]*
 
-🧢 *kamu berhasil menebak angka yang di pikirkan bot*
+handler.all = async function (m, { conn }) {
+    var conn2 = this
+    conn2.tebakangka = conn2.tebakangka ? conn2.tebakangka : {}
+    var id = m.sender
+    if (!(id in conn2.tebakangka)) return
+    if (!m.text || !/^\d+$/.test(m.text.trim())) return
 
-*[ angka bot ]* => ${json.target}
-*[ hadiah ]* => ${conn.tebakangka[id].poin} MP
-Ayo main lagi🥶`, m)
-			clearTimeout(conn.tebakangka[id].tot)
-			delete conn.tebakangka[id]
-		} else if (--conn.tebakangka[id].json.attempt == 0) {
-			m.reply(`*[ l o s e ]*
+    var session = conn2.tebakangka[id]
+    if (!session) return
 
-🧢 *No more attempts left*
-*[ angka bot ]* => ${json.target}
-Ayo main lagi🧢`)
-			clearTimeout(conn.tebakangka[id].tot)
-			delete conn.tebakangka[id]
-		} else {
-			if (m.text > json.target) {
-				m.reply(`*[ w r o n g ]*
+    var { json, poin, msg, tot } = session
+    var tebak = parseInt(m.text.trim(), 10)
 
-🧢 *tebakanmu terlalu tinggi*
+    if (tebak < json.min || tebak > json.max) {
+        return conn2.reply(m.chat, `Angka harus di antara *${json.min}* dan *${json.max}*!`, m)
+    }
 
-*[ remaining attempts ]* => ${conn.tebakangka[id].json.attempt}
-Ayo tebak lagi🧢`)
-			} else {
-				m.reply(`*[ w r o n g ]*
+    if (tebak === json.target) {
+        clearTimeout(tot)
+        delete conn2.tebakangka[id]
+        var user = global.db?.data?.users?.[m.sender]
+        if (user) {
+            if (typeof user.exp !== 'number') user.exp = 0
+            user.exp += poin
+        }
+        return conn2.reply(m.chat, `🎉 *BENAR!*\n\nAngka yang dipikirkan bot adalah *${json.target}*.\nKamu mendapat *${poin} MP*!`, m)
+    }
 
-🧢 *tebakanmu terlalu rendah*
+    json.attempt -= 1
+    if (json.attempt <= 0) {
+        clearTimeout(tot)
+        delete conn2.tebakangka[id]
+        return conn2.reply(m.chat, `💀 *KESEMPATAN HABIS!*\n\nAngka yang dipikirkan bot adalah *${json.target}*.\nAyo coba lagi 🧢`, m)
+    }
 
-*[ remaining attempts ]* => ${conn.tebakangka[id].json.attempt}
-Ayo tebak lagi🧢`)
-			}
-		}
-	}
-	return !0
+    var hint = tebak < json.target ? 'lebih *BESAR*' : 'lebih *KECIL*'
+    return conn2.reply(m.chat, `❌ Salah! Angka yang benar ${hint} dari *${tebak}*.\nKesempatan tersisa: *${json.attempt}*`, m)
 }
 
-export default handler
+module.exports = handler
