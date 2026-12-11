@@ -1,44 +1,26 @@
-let fetch = require('node-fetch')
-
-let timeout = 120000
-let poin = 500
-
-let handler = async (m, { conn, usedPrefix }) => {
-    if (m.isGroup && !db.data.chats[m.chat].antiGame) {
-        return m.reply(`Fitur *GAME* belum aktif di grup ini\n\nAktifkan Fitur ini dengan menulis *.enable game*`)
+var handler = async (m, { conn, usedPrefix }) => {
+    if (m.isGroup && !db.data.chats[m.chat]?.game) {
+        return m.reply(`Fitur *GAME* belum aktif di grup ini\n\nAktifkan dengan *.enable game*`)
     }
 
     conn.tebakbendera = conn.tebakbendera ? conn.tebakbendera : {}
-    let id = m.chat
-    
-    if (id in conn.tebakbendera) {
-        conn.reply(m.chat, 'Masih ada soal belum terjawab di chat ini', conn.tebakbendera[id][0])
-        return false
-    }
-    
-    let src = await (await fetch('https://raw.githubusercontent.com/BochilTeam/database/master/games/tebakbendera2.json')).json()
-    let json = src[Math.floor(Math.random() * src.length)]
-    
-    let caption = `
-  Bendera apakah ini?
-Timeout *${(timeout / 1000).toFixed(2)} detik*
-Ketik ${usedPrefix}tebe untuk bantuan
-Bonus: ${poin} XP
-    `.trim()
-    
+    var { tebakbendera } = await import('@bochilteam/scraper')
+    var id = m.chat
+    if (id in conn.tebakbendera) return conn.reply(m.chat, 'Masih ada soal', conn.tebakbendera[id][0])
+
+    var json = await tebakbendera()
+    var caption = `Tebak bendera: ${json.soal}\n\nTimeout 120s\nKetik ${usedPrefix}tebe untuk bantuan\nBonus: 1000 XP`
     conn.tebakbendera[id] = [
-        await conn.sendFile(m.chat, json.img, 'bendera.jpg', caption, m),
-        json, poin,
-        setTimeout(async () => {
-            if (conn.tebakbendera[id]) await conn.reply(m.chat, `Waktu habis!\nJawabannya adalah *${json.name}*`, conn.tebakbendera[id][0])
+        await conn.reply(m.chat, caption, m),
+        json, 1000,
+        setTimeout(() => {
+            if (conn.tebakbendera[id]) conn.reply(m.chat, `Waktu habis! Jawaban: *${json.name}*`, conn.tebakbendera[id][0])
             delete conn.tebakbendera[id]
-        }, timeout)
+        }, 120000)
     ]
 }
-
 handler.help = ['tebakbendera']
 handler.tags = ['game']
 handler.command = /^tebakbendera/i
 handler.group = true
-
 module.exports = handler
