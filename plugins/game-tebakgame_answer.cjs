@@ -3,19 +3,20 @@ const threshold = 0.72
 
 let handler = m => m
 
-handler.before = async function (m) {
+handler.all = async function (m) {
     let id = m.chat
-    if (!m.quoted || !m.quoted.fromMe || !m.quoted.isBaileys || !/Ketik.*tega/i.test(m.quoted.text)) return !0
-    
+    if (!m.quoted || !m.quoted.fromMe || !m.quoted.isBaileys) return
+    if (!/Ketik.*tega/i.test(m.quoted.text || '')) return
+
     this.tebakgame = this.tebakgame ? this.tebakgame : {}
-    if (!(id in this.tebakgame)) return m.reply('Soal itu telah berakhir')
-    
+    if (!(id in this.tebakgame)) return
+
     if (m.quoted.id == this.tebakgame[id][0].id) {
         let json = JSON.parse(JSON.stringify(this.tebakgame[id][1]))
-        if (!global.db.data.users[m.sender]) return !0 // FIX
-        
+        if (!global.db.data.users[m.sender]) return
+
         if (m.text.toLowerCase() == json.jawaban.toLowerCase().trim()) {
-            global.db.data.users[m.sender].exp += this.tebakgame[id][2]
+            global.db.data.users[m.sender].exp = (global.db.data.users[m.sender].exp || 0) + this.tebakgame[id][2]
             global.db.data.users[m.sender].tiketcoin = (global.db.data.users[m.sender].tiketcoin || 0) + 1
             m.reply(`*Benar!*\n+${this.tebakgame[id][2]} XP\n+1 Tiketcoin`)
             clearTimeout(this.tebakgame[id][3])
@@ -26,7 +27,6 @@ handler.before = async function (m) {
             m.reply(`*Salah!*`)
         }
     }
-    return !0
 }
 
 handler.exp = 0
