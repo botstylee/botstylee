@@ -4,21 +4,21 @@ let timeout = 180000
 let poin = 1000
 
 let handler = async (m, { conn, usedPrefix }) => {
-    if (m.isGroup && !db.data.chats[m.chat].antiGame) {
-        return m.reply(`Fitur *GAME* belum aktif di grup ini\n\nAktifkan Fitur ini dengan menulis *.enable game*`)
+    if (m.isGroup && !db.data.chats[m.chat]?.game) {
+        return m.reply(`Fitur *GAME* belum aktif di grup ini\n\nAktifkan dengan *.enable game*`)
     }
 
     conn.tebaklagu = conn.tebaklagu ? conn.tebaklagu : {}
     let id = m.chat
-    
+
     if (id in conn.tebaklagu) {
         conn.reply(m.chat, 'Masih ada soal belum terjawab di chat ini', conn.tebaklagu[id][0])
         return false
     }
-    
+
     let src = await (await fetch('https://raw.githubusercontent.com/Aiinne/scrape/main/tebaklagu.json')).json()
     let json = src[Math.floor(Math.random() * src.length)]
-    
+
     let caption = `
 TEBAK JUDUL LAGU 
 Artis : ${json.artis}
@@ -28,7 +28,7 @@ Ketik *${usedPrefix}cek* untuk bantuan
 Bonus: ${poin} XP
 Tiketcoin: 1 Tiketcoin
 *Balas pesan ini untuk menjawab!*`.trim()
-    
+
     conn.tebaklagu[id] = [
         await conn.reply(m.chat, caption, m),
         json, poin,
