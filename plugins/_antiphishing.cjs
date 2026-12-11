@@ -190,7 +190,7 @@ handler.all = async function(m) {
 						try { await this.groupParticipantsUpdate(m.chat, [sender], 'remove') } catch (e) {}
 						var nKick = '🚨 *LINK MENCURIGAKAN — KICK!* 🚨\n\n' +
 							'@' + sender.split('@')[0] + ' telah dikeluarkan dari *' + (meta.subject || 'grup ini') + '* setelah ' + WARN_MAX + 'x peringatan mengirim link tidak dikenal.\n\n' +
-							'🗑️ *Link:* ' + domain + '\n' +
+							'🔗 *Domain:* ' + domain + '\n' +
 							'⚠️ *Total peringatan:* ' + warnCount + 'x\n\n' +
 							FOOTER
 						try { await this.sendMessage(m.chat, { text: nKick, mentions: [sender] }) } catch (e) {}
@@ -200,8 +200,9 @@ handler.all = async function(m) {
 					var nowW = Date.now()
 					if (!lastNotif.has(m.chat) || (nowW - lastNotif.get(m.chat)) > NOTIF_COOLDOWN) {
 						lastNotif.set(m.chat, nowW)
+						// FIX: tambah '+' setelah split('@')[0]
 						var nWarn = '⚠️ *LINK MENCURIGAKAN* ⚠️\n\n' +
-							'@' + sender.split('@')[0] ', link yang kamu kirim tidak dikenal dan berpotensi berbahaya.\n\n' +
+							'@' + sender.split('@')[0] + ', link yang kamu kirim tidak dikenal dan berpotensi berbahaya.\n\n' +
 							'🔗 *Domain:* ' + domain + '\n' +
 							'🗑️ *Pesan:* Dihapus ✅\n' +
 							'📊 *Peringatan:* ' + warnCount + '/' + WARN_MAX + '\n' +
