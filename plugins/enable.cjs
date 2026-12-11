@@ -1,9 +1,16 @@
 var handler = async (m, {
-    conn, usedPrefix, command, args, isOwner, isAdmin, isROwner
+    conn,
+    usedPrefix,
+    command,
+    args,
+    isOwner,
+    isAdmin,
+    isROwner
 }) => {
     var isEnable = /true|enable|(turn)?on|1/i.test(command)
     var type = (args[0] || '').toLowerCase()
 
+    // ── Inisialisasi database ──
     if (!db.data.chats) db.data.chats = {}
     if (!db.data.chats[m.chat]) db.data.chats[m.chat] = {}
     var chat = db.data.chats[m.chat]
@@ -13,7 +20,7 @@ var handler = async (m, {
     if (!db.data.settings[botJid]) db.data.settings[botJid] = {}
     var bot = db.data.settings[botJid]
 
-    // Normalisasi JID untuk perbandingan
+    // ── Normalisasi JID (buang device part) ──
     function norm(jid) {
         if (!jid) return ''
         var s = String(jid)
@@ -22,7 +29,7 @@ var handler = async (m, {
         return at[0].split(':')[0] + '@' + at[1]
     }
 
-    // Verifikasi admin via metadata grup dengan normalisasi
+    // ── Verifikasi admin via metadata live (LID-safe) ──
     var liveIsAdmin = false
     var liveIsBotAdmin = false
     if (m.isGroup) {
@@ -31,14 +38,18 @@ var handler = async (m, {
             var senderNorm = norm(m.sender)
             var me = meta.participants.find(p => {
                 if (!p) return false
-                return norm(p.id) === senderNorm || norm(p.lid) === senderNorm || norm(p.phoneNumber) === senderNorm
+                return norm(p.id) === senderNorm ||
+                       norm(p.lid) === senderNorm ||
+                       norm(p.phoneNumber) === senderNorm
             })
             liveIsAdmin = me?.admin === 'admin' || me?.admin === 'superadmin'
 
             var botNorm = norm(botJid)
             var botP = meta.participants.find(p => {
                 if (!p) return false
-                return norm(p.id) === botNorm || norm(p.lid) === botNorm || norm(p.phoneNumber) === botNorm
+                return norm(p.id) === botNorm ||
+                       norm(p.lid) === botNorm ||
+                       norm(p.phoneNumber) === botNorm
             })
             liveIsBotAdmin = botP?.admin === 'admin' || botP?.admin === 'superadmin'
         } catch (e) {
@@ -48,6 +59,7 @@ var handler = async (m, {
     }
     var canManageGroup = m.isGroup && (liveIsAdmin || isOwner)
 
+    // ── Helper guard ──
     var requireGroupAdmin = () => {
         if (!m.isGroup) { global.dfail('group', m, conn); throw false }
         if (!canManageGroup) { global.dfail('admin', m, conn); throw false }
@@ -59,113 +71,150 @@ var handler = async (m, {
         else delete chat[key + '_enabledBy']
     }
 
+    var toggle = (key, label = key, requireOwnerToDisable = true) => {
+        requireGroupAdmin()
+        if (!isEnable && requireOwnerToDisable && !isOwner) {
+            throw 'Hanya owner yang bisa mematikan fitur ini'
+        }
+        if (chat[key] === isEnable) throw `${label} sudah ${isEnable ? 'aktif' : 'mati'}`
+        setFlag(key)
+    }
+
+    // ── Switch fitur ──
     switch (type) {
+
+        // ══════════ GRUP UMUM ══════════
         case 'welcome':
-            requireGroupAdmin()
-            if (chat.welcome === isEnable) throw `welcome sudah ${isEnable ? 'aktif' : 'mati'}`
-            setFlag('welcome'); break
+            toggle('welcome'); break
 
         case 'simi':
         case 'simsimi':
-            requireGroupAdmin()
-            if (chat.simi === isEnable) throw `simi sudah ${isEnable ? 'aktif' : 'mati'}`
-            setFlag('simi'); break
+            toggle('simi'); break
 
+        case 'autosticker':
+        case 'autostick':
+        case 'autostik':
+            toggle('stiker'); break
+
+        case 'game':
+            toggle('game', 'game', false); break
+
+        case 'delete':
+            toggle('delete', 'delete', false); break
+
+        case 'detect':
+            toggle('detect', 'detect', false); break
+
+        case 'viewonce':
+            toggle('viewonce', 'viewonce', false); break
+
+        case 'reminder':
+            toggle('reminder', 'reminder', false); break
+
+        // ══════════ KEAMANAN GRUP ══════════
         case 'antilink':
-            requireGroupAdmin()
-            if (!isEnable && !isOwner) throw 'Hanya owner yang bisa mematikan fitur ini'
-            if (chat.antiLink === isEnable) throw `antiLink sudah ${isEnable ? 'aktif' : 'mati'}`
-            setFlag('antiLink'); break
+            toggle('antiLink'); break
 
         case 'antifakeadmin':
-            requireGroupAdmin()
-            if (!isEnable && !isOwner) throw 'Hanya owner yang bisa mematikan fitur ini'
-            if (chat.antiFakeAdmin === isEnable) throw `antiFakeAdmin sudah ${isEnable ? 'aktif' : 'mati'}`
-            setFlag('antiFakeAdmin'); break
+            toggle('antiFakeAdmin'); break
 
         case 'antiflood':
-            requireGroupAdmin()
-            if (chat.antiFlood === isEnable) throw `antiFlood sudah ${isEnable ? 'aktif' : 'mati'}`
-            setFlag('antiFlood'); break
+            toggle('antiFlood', 'antiFlood', false); break
 
         case 'antimedia':
-            requireGroupAdmin()
-            if (!isEnable && !isOwner) throw 'Hanya owner yang bisa mematikan fitur ini'
-            if (chat.antiMedia === isEnable) throw `antiMedia sudah ${isEnable ? 'aktif' : 'mati'}`
-            setFlag('antiMedia'); break
+            toggle('antiMedia'); break
 
         case 'antihidetag':
-            requireGroupAdmin()
-            if (!isEnable && !isOwner) throw 'Hanya owner yang bisa mematikan fitur ini'
-            if (chat.antiHidetag === isEnable) throw `antiHidetag sudah ${isEnable ? 'aktif' : 'mati'}`
-            setFlag('antiHidetag'); break
+            toggle('antiHidetag'); break
 
         case 'antikudeta':
-            requireGroupAdmin()
-            if (!isEnable && !isOwner) throw 'Hanya owner yang bisa mematikan fitur ini'
-            if (chat.antiKudeta === isEnable) throw `antiKudeta sudah ${isEnable ? 'aktif' : 'mati'}`
-            setFlag('antiKudeta'); break
+            toggle('antiKudeta'); break
 
         case 'antiswgrup':
         case 'antisw':
-            requireGroupAdmin()
-            if (!isEnable && !isOwner) throw 'Hanya owner yang bisa mematikan fitur ini'
-            if (chat.antiSwGrup === isEnable) throw `antiSwGrup sudah ${isEnable ? 'aktif' : 'mati'}`
-            setFlag('antiSwGrup'); break
+        case 'antiswgroup':
+            toggle('antiSwGrup'); break
 
         case 'antitagsw':
-            requireGroupAdmin()
-            if (chat.antiTagSW === isEnable) throw `antiTagSW sudah ${isEnable ? 'aktif' : 'mati'}`
-            setFlag('antiTagSW'); break
+            toggle('antiTagSW', 'antiTagSW', false); break
 
         case 'antiphishing':
-            requireGroupAdmin()
-            if (!isEnable && !isOwner) throw 'Hanya owner yang bisa mematikan fitur ini'
-            if (chat.antiPhishing === isEnable) throw `antiPhishing sudah ${isEnable ? 'aktif' : 'mati'}`
-            setFlag('antiPhishing'); break
+            toggle('antiPhishing'); break
 
         case 'antiviruslink':
-            requireGroupAdmin()
-            if (!isEnable && !isOwner) throw 'Hanya owner yang bisa mematikan fitur ini'
-            if (chat.antiVirusLink === isEnable) throw `antiVirusLink sudah ${isEnable ? 'aktif' : 'mati'}`
-            setFlag('antiVirusLink'); break
+            toggle('antiVirusLink'); break
 
         case 'antivirus':
-            requireGroupAdmin()
-            if (!isEnable && !isOwner) throw 'Hanya owner yang bisa mematikan fitur ini'
-            if (chat.antiVirus === isEnable) throw `antiVirus sudah ${isEnable ? 'aktif' : 'mati'}`
-            setFlag('antiVirus'); break
+            toggle('antiVirus'); break
 
         case 'antiforceclose':
-            requireGroupAdmin()
-            if (!isEnable && !isOwner) throw 'Hanya owner yang bisa mematikan fitur ini'
-            if (chat.antiForceClose === isEnable) throw `antiForceClose sudah ${isEnable ? 'aktif' : 'mati'}`
-            setFlag('antiForceClose'); break
+            toggle('antiForceClose'); break
 
         case 'antimetaai':
-            requireGroupAdmin()
-            if (!isEnable && !isOwner) throw 'Hanya owner yang bisa mematikan fitur ini'
-            if (chat.antiMetaAI === isEnable) throw `antiMetaAI sudah ${isEnable ? 'aktif' : 'mati'}`
-            setFlag('antiMetaAI'); break
+            toggle('antiMetaAI'); break
 
+        case 'antispamcall':
+            toggle('antiSpamCall'); break
+
+        case 'antispam':
+            toggle('antiSpam'); break
+
+        case 'antitoxic':
+            toggle('antiToxic', 'antiToxic', false); break
+
+        case 'nofirtex':
+            toggle('nofirtex', 'nofirtex', false); break
+
+        // ══════════ BOT GLOBAL ══════════
         case 'public':
             if (!isROwner) { global.dfail('rowner', m, conn); throw false }
             if (bot.self === !isEnable) throw `public sudah ${isEnable ? 'aktif' : 'mati'}`
             bot.self = !isEnable
             break
 
+        case 'pconly':
+            if (!isROwner) { global.dfail('rowner', m, conn); throw false }
+            if (bot.pconly === isEnable) throw `pconly sudah ${isEnable ? 'aktif' : 'mati'}`
+            bot.pconly = isEnable
+            break
+
+        case 'restrict':
+            if (!isROwner) { global.dfail('rowner', m, conn); throw false }
+            if (bot.restrict === isEnable) throw `restrict sudah ${isEnable ? 'aktif' : 'mati'}`
+            bot.restrict = isEnable
+            break
+
+        case 'autoread':
+            if (!isROwner) { global.dfail('rowner', m, conn); throw false }
+            if (bot.autoread === isEnable) throw `autoread sudah ${isEnable ? 'aktif' : 'mati'}`
+            bot.autoread = isEnable
+            break
+
+        // ══════════ DEFAULT ══════════
         default:
             return m.reply(`
-*List option:*
-welcome, simi, antilink, antifakeadmin, antiflood, antimedia,
-antihidetag, antikudeta, antiswgrup, antitagsw, antiphishing,
-antiviruslink, antivirus, antiforceclose, antimetaai, public
+*List opsi yang tersedia:*
 
-Contoh: ${usedPrefix}enable simi
+▸ *Grup umum:*
+welcome, simi, autosticker, game, delete, detect, viewonce, reminder
+
+▸ *Keamanan grup:*
+antilink, antifakeadmin, antiflood, antimedia, antihidetag,
+antikudeta, antiswgrup, antitagsw, antiphishing, antiviruslink,
+antivirus, antiforceclose, antimetaai, antispamcall, antispam,
+antitoxic, nofirtex
+
+▸ *Bot global (owner):*
+public, pconly, restrict, autoread
+
+*Contoh:*
+${usedPrefix}enable simi
+${usedPrefix}disable antilink
 `.trim())
     }
 
-    m.reply(`*${type}* berhasil di *${isEnable ? 'nyalakan' : 'matikan'}*`)
+    // ── Kirim konfirmasi ──
+    await m.reply(`*${type}* berhasil di *${isEnable ? 'nyalakan' : 'matikan'}*`)
 }
 
 handler.help = ['en', 'dis'].map(v => v + 'able *option*')
