@@ -3,20 +3,20 @@ const threshold = 0.72
 
 let handler = m => m
 
-handler.before = async function (m) {
+handler.all = async function (m) {
     let id = m.chat
-    if (!m.quoted || !m.quoted.fromMe || !m.quoted.isBaileys || !/Ketik.*teka/i.test(m.quoted.text)) return !0
-    
+    if (!m.quoted || !m.quoted.fromMe || !m.quoted.isBaileys) return
+    if (!/Ketik.*teka/i.test(m.quoted.text || '')) return
+
     this.tebakkata = this.tebakkata ? this.tebakkata : {}
-    if (!(id in this.tebakkata)) return m.reply('Soal itu telah berakhir')
-    
+    if (!(id in this.tebakkata)) return
+
     if (m.quoted.id == this.tebakkata[id][0].id) {
         let json = JSON.parse(JSON.stringify(this.tebakkata[id][1]))
-        
+
         if (m.text.toLowerCase() == json.jawaban.toLowerCase().trim()) {
-            // FIX: Cek user di database sebelum menambah exp
             if (global.db.data.users[m.sender]) {
-                global.db.data.users[m.sender].exp += this.tebakkata[id][2]
+                global.db.data.users[m.sender].exp = (global.db.data.users[m.sender].exp || 0) + this.tebakkata[id][2]
             }
             m.reply(`*Benar!*\n+${this.tebakkata[id][2]} Exp`)
             clearTimeout(this.tebakkata[id][3])
@@ -27,7 +27,6 @@ handler.before = async function (m) {
             m.reply(`*Salah!*`)
         }
     }
-    return !0
 }
 
 handler.exp = 0
