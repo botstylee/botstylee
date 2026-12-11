@@ -2,9 +2,8 @@ var pilihan = ['batu', 'gunting', 'kertas']
 var Case = str => str[0].toUpperCase() + str.slice(1).toLowerCase()
 
 var handler = async (m, { text, usedPrefix }) => {
-    // FIX: Tambah cek fitur game aktif di grup
-    if (m.isGroup && !db.data.chats[m.chat].antiGame) {
-        return m.reply(`Fitur *GAME* belum aktif di grup ini\n\nAktifkan Fitur ini dengan menulis *.enable game*`)
+    if (m.isGroup && !db.data.chats[m.chat]?.game) {
+        return m.reply(`Fitur *GAME* belum aktif di grup ini\n\nAktifkan dengan *.enable game*`)
     }
 
     var salah = `Pilihan yang tersedia Gunting, Kertas, Batu\n\n*Contoh* : ${usedPrefix}suit gunting\n`
@@ -16,12 +15,11 @@ var handler = async (m, { text, usedPrefix }) => {
     var kamu = Case(pilihan[suitP1])
     var bot = Case(pilihan[suitPC])
     var state = `Kamu: ${kamu}\nBot: ${bot}`
-    
-    // FIX: Pastikan user punya database
+
     if (!db.data.users[m.sender]) return m.reply('Kamu belum terdaftar di database.')
     var user = db.data.users[m.sender]
-    
-    if (user.money < 1000) return m.reply('money kamu gak cukup untuk bermain game ini, di butuhkan minimal 1000 money')
+
+    if ((user.money || 0) < 1000) return m.reply('Money kamu tidak cukup. Minimal 1000 money.')
 
     if (suitP1 === suitPC) {
         user.money += 1000
@@ -40,6 +38,6 @@ var handler = async (m, { text, usedPrefix }) => {
 handler.help = ['suit [gunting|batu|kertas]']
 handler.tags = ['game']
 handler.command = /^suit$/i
-handler.group = true // FIX: Wajib grup
+handler.group = true
 
 module.exports = handler
