@@ -4,8 +4,8 @@ function generateRandomNumber(min, max) {
 
 var timeout = 60000
 var handler = async (m, { conn, text }) => {
-    if (m.isGroup && !db.data.chats[m.chat].antiGame) {
-        return m.reply(`Fitur *GAME* belum aktif di grup ini\n\nAktifkan Fitur ini dengan menulis *.enable game*`)
+    if (m.isGroup && !db.data.chats[m.chat]?.game) {
+        return m.reply(`Fitur *GAME* belum aktif di grup ini\n\nAktifkan dengan *.enable game*`)
     }
 
     conn.tebakangka = conn.tebakangka ? conn.tebakangka : {}
@@ -58,53 +58,10 @@ var handler = async (m, { conn, text }) => {
     }
 }
 
-// FIX: Handler penangkap tebakan dipisah ke handler.before
-handler.before = async function (m, { conn }) {
-    if (!m.isGroup) return !1
-    if (!conn.tebakangka) return !1
-    if (!(m.sender in conn.tebakangka)) return !1
-
-    var txt = (m.text || '').trim()
-    if (!/^\d+$/.test(txt)) return !1
-
-    var session = conn.tebakangka[m.sender]
-    if (!session) return !1
-
-    var { json, poin, msg, tot } = session
-    var tebak = parseInt(txt, 10)
-
-    if (tebak < json.min || tebak > json.max) {
-        return conn.reply(m.chat, `Angka harus di antara *${json.min}* dan *${json.max}*!`, m)
-    }
-
-    if (tebak === json.target) {
-        clearTimeout(tot)
-        delete conn.tebakangka[m.sender]
-        var user = global.db?.data?.users?.[m.sender]
-        if (user) {
-            if (typeof user.exp !== 'number') user.exp = 0
-            user.exp += poin
-        }
-        await conn.reply(m.chat, `🎉 *BENAR!*\n\nAngka yang dipikirkan bot adalah *${json.target}*.\nKamu mendapat *${poin} MP*!`, m)
-        return !0
-    }
-
-    json.attempt -= 1
-    if (json.attempt <= 0) {
-        clearTimeout(tot)
-        delete conn.tebakangka[m.sender]
-        await conn.reply(m.chat, `💀 *KESEMPATAN HABIS!*\n\nAngka yang dipikirkan bot adalah *${json.target}*.\nAyo coba lagi 🧢`, m)
-        return !0
-    }
-
-    var hint = tebak < json.target ? 'lebih *BESAR*' : 'lebih *KECIL*'
-    await conn.reply(m.chat, `❌ Salah! Angka yang benar ${hint} dari *${tebak}*.\nKesempatan tersisa: *${json.attempt}*`, m)
-    return !0
-}
-
+// Handler jawaban dipisah ke file _ans
 handler.help = ['tebakangka']
 handler.command = ['tebakangka']
 handler.tags = ['game']
-handler.group = true // FIX: Wajib grup
+handler.group = true
 
 module.exports = handler
