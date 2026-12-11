@@ -3,21 +3,21 @@ var poin = 2000
 var poin_lose = 500
 
 var handler = async (m, { conn, usedPrefix }) => {
-    if (!db.data.chats[m.chat].antiGame) {
-        return m.reply(`Fitur *GAME* belum aktif di grup ini\n\nAktifkan Fitur ini dengan menulis *.enable game*`)
+    if (!db.data.chats[m.chat]?.game) {
+        return m.reply(`Fitur *GAME* belum aktif di grup ini\n\nAktifkan dengan *.enable game*`)
     }
 
     conn.suit = conn.suit ? conn.suit : {}
     if (Object.values(conn.suit).find(room => room.id.startsWith('suit') && [room.p, room.p2].includes(m.sender))) {
         return m.reply('Selesaikan suit mu yang sebelumnya')
     }
-    
-    if (!m.mentionedJid[0]) {
+
+    if (!m.mentionedJid || !m.mentionedJid[0]) {
         return m.reply(`_Siapa yang ingin kamu tantang?_\nTag orangnya.. Contoh\n\n${usedPrefix}suit @${global.nomorown}`, m.chat, {
             mentions: conn.parseMention('@' + global.nomorown)
         })
     }
-    
+
     if (Object.values(conn.suit).find(room => room.id.startsWith('suit') && [room.p, room.p2].includes(m.mentionedJid[0]))) {
         return m.reply(`Orang yang kamu tantang sedang bermain suit bersama orang lain :(`)
     }
@@ -30,7 +30,7 @@ _*SUIT PvP*_
 
 Silahkan @${m.mentionedJid[0].split`@`[0]} 
 `.trim()
-    
+
     conn.suit[id] = {
         chat: await conn.reply(m.chat, caption, m, { mentions: conn.parseMention(caption) }),
         id: id,
