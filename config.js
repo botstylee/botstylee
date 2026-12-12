@@ -1,13 +1,13 @@
 import fs, { watchFile, unwatchFile } from 'fs'
-import fileType from 'file-type'
-const { fileTypeFromBuffer, fileTypeStream } = fileType
+// ✅ BENAR: file-type v19+ hanya menyediakan named export
+import { fileTypeFromBuffer, fileTypeStream } from 'file-type'
 
 import chalk from 'chalk'
 import { fileURLToPath } from 'url'
 import moment from 'moment-timezone'
 import axios from 'axios'
 
-// HAPUS: protoType() dan serialize() dari sini. Panggil di main.js setelah simple.js siap.
+// JANGAN panggil protoType()/serialize() di sini — panggil di main.js setelah simple.js siap
 // import { protoType, serialize } from './lib/simple.js'
 // protoType()
 
@@ -15,18 +15,19 @@ global.moment = moment
 
 /*============= WAKTU =============*/
 global.owner = [
-    ['62895368900456', 'Benniismael', true] // FIX: true agar developer error report berfungsi
+    ['62895368900456', 'Benniismael', true] // true = developer, agar error report terkirim
 ]
 global.mods = []
 global.prems = []
-global.ram_usage = 600000000
+global.ram_usage = 600000000 // 600 MB
 global.packname = 'ig : Beni_230\'Benniismael'
 global.author = 'BENNIISMAEL & GHOST'
 global.wm = 'BOTSTYLEE'
 global.no_wallet = ''
-global.nomorown = '62895368900456' // FIX: isi agar mentions valid
+global.nomorown = '62895368900456'
 global.titlebot = `⫹⫺ RPG BOT Whatsapp | By ${global.author}`
 
+// Guard file agar tidak crash saat startup jika file belum ada
 global.profil = fs.existsSync('./src/profil.jpg') ? fs.readFileSync('./src/profil.jpg') : Buffer.alloc(0)
 global.anunya = fs.existsSync('./src/anunya.jpg') ? fs.readFileSync('./src/anunya.jpg') : Buffer.alloc(0)
 
@@ -224,7 +225,7 @@ function calculateProfit(originalPrice, profitPercentage) {
     return { profitAmount: profitAmount, totalPrice: originalPrice + profitAmount }
 }
 
-global.getbuffer = async function getBuffer(url, options) {
+global.getbuffer = async function getBuffer(url, options = {}) {
     try {
         var res = await axios({
             method: 'get',
@@ -240,6 +241,7 @@ global.getbuffer = async function getBuffer(url, options) {
         return res.data
     } catch (e) {
         console.log(`Error : ${e}`)
+        return null
     }
 }
 
