@@ -5,7 +5,7 @@ var API_TIMEOUT = 60000
 var MAX_RETRIES = 2
 var RETRY_DELAY = 3000
 
-// Dola tetap, KeylessAI & Pollinations dihapus, ganti OVHcloud (gratis tanpa key)
+// Dola tetap, fallback ke LLM7.io dan Kilo Code (gratis tanpa key)
 var AI_APIS = [
     {
         name: 'Dola',
@@ -15,11 +15,24 @@ var AI_APIS = [
         extract: (data) => data?.data?.answer || data?.answer || data?.result || data?.response || data?.message || data?.text || data?.data?.result || data?.data?.response || ''
     },
     {
-        name: 'OVHcloud',
-        url: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',
+        name: 'LLM7',
+        url: 'https://api.llm7.io/v1/chat/completions',
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer unused' },
+        params: (text) => ({
+            model: 'turbo',
+            messages: [{ role: 'user', content: text }],
+            max_tokens: 500,
+            temperature: 0.7
+        }),
+        extract: (data) => data?.choices?.[0]?.message?.content || ''
+    },
+    {
+        name: 'KiloCode',
+        url: 'https://api.kilo.ai/api/gateway/chat/completions',
         method: 'POST',
         params: (text) => ({
-            model: 'Meta-Llama-3_3-70B-Instruct',
+            model: 'kilo-auto/free',
             messages: [{ role: 'user', content: text }],
             max_tokens: 500,
             temperature: 0.7
@@ -87,19 +100,14 @@ async function callApi(api, text) {
         'Accept': 'application/json, text/plain, */*'
     }
 
+    if (api.headers) Object.assign(headers, api.headers)
+
     var res
     if (api.method === 'POST') {
         headers['Content-Type'] = 'application/json'
-        res = await axios.post(api.url, api.params(text), {
-            timeout: API_TIMEOUT,
-            headers
-        })
+        res = await axios.post(api.url, api.params(text), { timeout: API_TIMEOUT, headers })
     } else {
-        res = await axios.get(api.url, {
-            params: api.params(text),
-            timeout: API_TIMEOUT,
-            headers
-        })
+        res = await axios.get(api.url, { params: api.params(text), timeout: API_TIMEOUT, headers })
     }
 
     var answer = api.extract(res.data)
@@ -114,7 +122,6 @@ async function askAI(text, systemPrompt) {
         return aFailed - bFailed
     })
 
-    // Sisipkan system prompt ke teks
     var finalText = systemPrompt ? `${systemPrompt}\n\nPesan: ${text}` : text
 
     for (var api of apis) {
