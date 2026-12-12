@@ -5,24 +5,25 @@ var API_TIMEOUT = 60000
 var MAX_RETRIES = 2
 var RETRY_DELAY = 3000
 
-// Dola tetap dipertahankan, API lain diganti dengan yang gratis tanpa key
+// Dola tetap, KeylessAI & Pollinations dihapus, ganti OVHcloud (gratis tanpa key)
 var AI_APIS = [
     {
         name: 'Dola',
         url: 'https://api.omegatech.app/api/ai/Dola',
+        method: 'GET',
         params: (text) => ({ action: 'chat', text, newChat: true }),
         extract: (data) => data?.data?.answer || data?.answer || data?.result || data?.response || data?.message || data?.text || data?.data?.result || data?.data?.response || ''
     },
     {
-        name: 'Pollinations',
-        url: 'https://text.pollinations.ai/openai',
-        params: (text) => ({ model: 'openai-fast', messages: JSON.stringify([{ role: 'user', content: text }]) }),
-        extract: (data) => data?.choices?.[0]?.message?.content || data?.content || ''
-    },
-    {
-        name: 'KeylessAI',
-        url: 'https://keylessai.thryx.workers.dev/v1/chat/completions',
-        params: (text) => ({ model: 'gpt-4o', messages: JSON.stringify([{ role: 'user', content: text }]) }),
+        name: 'OVHcloud',
+        url: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',
+        method: 'POST',
+        params: (text) => ({
+            model: 'Meta-Llama-3_3-70B-Instruct',
+            messages: [{ role: 'user', content: text }],
+            max_tokens: 500,
+            temperature: 0.7
+        }),
         extract: (data) => data?.choices?.[0]?.message?.content || ''
     }
 ]
@@ -80,28 +81,40 @@ function getAxios() {
 async function callApi(api, text) {
     var axios = getAxios()
     if (!axios) throw new Error('axios tidak tersedia')
-    var res = await axios.get(api.url, {
-        params: api.params(text),
-        timeout: API_TIMEOUT,
-        headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            'Accept': 'application/json, text/plain, */*'
-        }
-    })
+
+    var headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Accept': 'application/json, text/plain, */*'
+    }
+
+    var res
+    if (api.method === 'POST') {
+        headers['Content-Type'] = 'application/json'
+        res = await axios.post(api.url, api.params(text), {
+            timeout: API_TIMEOUT,
+            headers
+        })
+    } else {
+        res = await axios.get(api.url, {
+            params: api.params(text),
+            timeout: API_TIMEOUT,
+            headers
+        })
+    }
+
     var answer = api.extract(res.data)
     if (typeof answer === 'string') answer = answer.trim()
     return answer || ''
 }
 
 async function askAI(text, systemPrompt) {
-    var now = Date.now()
     var apis = [...AI_APIS].sort((a, b) => {
         var aFailed = failedApis.get(a.name) || 0
         var bFailed = failedApis.get(b.name) || 0
         return aFailed - bFailed
     })
 
-    // Sisipkan system prompt ke teks jika ada
+    // Sisipkan system prompt ke teks
     var finalText = systemPrompt ? `${systemPrompt}\n\nPesan: ${text}` : text
 
     for (var api of apis) {
@@ -153,8 +166,6 @@ handler.all = async function(m) {
         try {
             var text = m.text.trim()
             var isBucin = BUCIN_REGEX.test(text)
-
-            // Hanya bucin kalau pesan mengandung kata/emoji bucin
             var systemPrompt = isBucin ? ROMANTIC_PREFIX : NORMAL_SYSTEM
 
             if (typeof this.sendPresenceUpdate === 'function') {
