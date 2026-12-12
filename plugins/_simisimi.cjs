@@ -1,9 +1,37 @@
 var handler = m => m
 
-var COOLDOWN_MS = 1500 // dipercepat agar bot lebih responsif
-var API_TIMEOUT = 30000
+var COOLDOWN_MS = 1500
+var API_TIMEOUT = 60000 // naikkan jadi 60 detik
 var MAX_RETRIES = 2
-var API_URL = 'https://api.omegatech.app/api/ai/Dola'
+var RETRY_DELAY = 3000
+
+// Daftar API AI — dicoba berurutan sampai ada yang berhasil
+var AI_APIS = [
+    {
+        name: 'Dola',
+        url: 'https://api.omegatech.app/api/ai/Dola',
+        params: (text) => ({ action: 'chat', text, newChat: true }),
+        extract: (data) => data?.data?.answer || data?.answer || data?.result || data?.response || data?.message || data?.text || data?.data?.result || data?.data?.response || ''
+    },
+    {
+        name: 'YanzBotz',
+        url: 'https://api.yanzbotz.my.id/api/ai/chatgpt',
+        params: (text) => ({ text }),
+        extract: (data) => data?.result || data?.answer || data?.response || data?.message || ''
+    },
+    {
+        name: 'BetaBotz',
+        url: 'https://api.betabotz.eu.org/api/ai/chatgpt',
+        params: (text) => ({ text, apikey: 'BetaBotz123' }),
+        extract: (data) => data?.result || data?.answer || data?.response || data?.message || ''
+    },
+    {
+        name: 'Llama',
+        url: 'https://api.yanzbotz.my.id/api/ai/llama',
+        params: (text) => ({ text }),
+        extract: (data) => data?.result || data?.answer || data?.response || data?.message || ''
+    }
+]
 
 var BUCIN_REGEX = /\b(sayang+|ayang|ayank|cint[aiu]|kangen|rindu|lopyou|love ?you|i ?love|mwa+h?|muah+|beb+|baby|babe|pacar|jodoh|nikah|menikah|cantik|ganteng|manis|imut|gemes|miss ?you)\b|[❤️💕💖💗💝💘😘😍🥰💋🫶]/i
 
@@ -15,16 +43,30 @@ var ROMANTIC_FALLBACK = [
     'Kamu itu rumah buat aku 💕 Peluk virtual dulu ya 🤗❤️',
     'Sayang, kamu tahu nggak? Setiap chat dari kamu bikin hari aku jadi indah 🥹💖',
     'Aww, kamu manis banget sih 😍 Aku makin sayang deh 💗',
-    'Peluuuk 🫂 Aku di sini terus buat kamu, sayangku ❤️'
+    'Peluuuk 🫂 Aku di sini terus buat kamu, sayangku ❤️',
+    'Kamu + aku = selamanya, ya? 😘💍',
+    'Jangan gitu dong… aku jadi makin jatuh cinta 🥰💘'
+]
+
+var GENERIC_FALLBACK = [
+    'Hmm, aku lagi agak lambat mikir nih. Coba tanya lagi ya 😊',
+    'Maaf ya, aku lagi sibuk sebentar. Nanti aku balas lagi ya 🙏',
+    'Waduh, sinyal aku lagi jelek. Coba lagi sebentar lagi ya 😅',
+    'Aku dengar kok, cuma lagi bingung mau jawab apa. Hehe 😄',
+    'Sebentar ya, aku lagi loading… 🌀'
 ]
 
 var lastReply = new Map()
 var processing = new Set()
+var failedApis = new Map() // name -> timestamp gagal terakhir
 
 setInterval(() => {
     var now = Date.now()
     for (var [chatId, time] of lastReply) {
         if (now - time > 30000) lastReply.delete(chatId)
+    }
+    for (var [apiName, time] of failedApis) {
+        if (now - time > 5 * 60 * 1000) failedApis.delete(apiName)
     }
 }, 60000).unref()
 
@@ -43,46 +85,50 @@ function getAxios() {
     try { global.axios = require('axios'); return global.axios } catch (e) { return null }
 }
 
-// Ekstrak jawaban dari berbagai bentuk respons (Dola API bisa tidak konsisten)
-function extractAnswer(data) {
-    if (!data) return ''
-    if (typeof data === 'string') return data
-    // Coba semua field yang mungkin
-    var candidates = [
-        data.answer, data.result, data.response, data.message, data.text,
-        data.data?.answer, data.data?.result, data.data?.response, data.data?.text,
-        data.choices?.[0]?.message?.content,
-        data.data?.choices?.[0]?.message?.content
-    ]
-    for (var c of candidates) {
-        if (typeof c === 'string' && c.trim()) return c.trim()
-    }
-    return ''
-}
-
-async function callApi(text) {
+async function callApi(api, text) {
     var axios = getAxios()
     if (!axios) throw new Error('axios tidak tersedia')
-    // Selalu pakai newChat agar tidak bergantung pada chatId yang mungkin hilang
-    var res = await axios.get(API_URL, {
-        params: { action: 'chat', text: text, newChat: true },
+    var res = await axios.get(api.url, {
+        params: api.params(text),
         timeout: API_TIMEOUT,
-        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
+        headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'Accept': 'application/json, text/plain, */*'
+        }
     })
-    var data = res.data
-    return extractAnswer(data)
+    var answer = api.extract(res.data)
+    if (typeof answer === 'string') answer = answer.trim()
+    return answer || ''
 }
 
 async function askAI(text) {
-    for (var attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-        try {
-            var answer = await callApi(text)
-            if (answer) return answer
-            console.error(`[simisimi] Respons kosong (percobaan ${attempt})`)
-            if (attempt < MAX_RETRIES) await new Promise(r => setTimeout(r, 1500))
-        } catch (err) {
-            console.error(`[simisimi] API error (percobaan ${attempt}):`, err?.message || err)
-            if (attempt < MAX_RETRIES) await new Promise(r => setTimeout(r, 1500))
+    // Urutkan API: yang belum pernah gagal didahulukan
+    var now = Date.now()
+    var apis = [...AI_APIS].sort((a, b) => {
+        var aFailed = failedApis.get(a.name) || 0
+        var bFailed = failedApis.get(b.name) || 0
+        return aFailed - bFailed
+    })
+
+    for (var api of apis) {
+        for (var attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+            try {
+                console.log(`[simisimi] Mencoba ${api.name} (percobaan ${attempt})...`)
+                var answer = await callApi(api, text)
+                if (answer) {
+                    console.log(`[simisimi] ✅ ${api.name} berhasil`)
+                    failedApis.delete(api.name)
+                    return answer
+                }
+                console.warn(`[simisimi] ${api.name} jawaban kosong`)
+                if (attempt < MAX_RETRIES) await new Promise(r => setTimeout(r, RETRY_DELAY))
+            } catch (err) {
+                var errMsg = err?.message || String(err)
+                console.error(`[simisimi] ❌ ${api.name} gagal (percobaan ${attempt}): ${errMsg}`)
+                // Tandai API ini gagal
+                failedApis.set(api.name, Date.now())
+                if (attempt < MAX_RETRIES) await new Promise(r => setTimeout(r, RETRY_DELAY))
+            }
         }
     }
     return null
@@ -101,7 +147,6 @@ handler.all = async function(m) {
         var user = (database.data.users && database.data.users[m.sender]) || {}
 
         var isPrivate = !m.isGroup
-        // Di private: SELALU aktif. Di grup: harus chat.simi === true
         if (!isPrivate && chat.simi !== true) return
         if (chat.isBanned || user.banned) return
 
@@ -117,26 +162,25 @@ handler.all = async function(m) {
             var isBucin = BUCIN_REGEX.test(text)
             var prompt = isBucin ? ROMANTIC_PREFIX + text : text
 
-            // Tampilkan "mengetik" agar terasa hidup
             if (typeof this.sendPresenceUpdate === 'function') {
                 this.sendPresenceUpdate('composing', m.chat).catch(() => {})
             }
 
             var reply = await askAI(prompt)
 
-            // Fallback bucin jika API gagal total
             if (!reply && isBucin) {
                 reply = pick(ROMANTIC_FALLBACK)
                 console.log('[simisimi] API down — balasan bucin cadangan dipakai')
             }
 
             if (!reply) {
-                console.error('[simisimi] AI tidak menjawab setelah semua percobaan')
-                // Jangan kirim error agar chat tidak terganggu; diam saja atau beri respons singkat
+                console.error('[simisimi] Semua API gagal')
+                // Fallback generik agar bot tidak diam total
                 if (isPrivate) {
-                    await this.sendMessage(m.chat, { text: '⚡ _Sebentar ya, aku lagi mikir…_' }, { quoted: m }).catch(() => {})
+                    reply = pick(GENERIC_FALLBACK)
+                } else {
+                    return
                 }
-                return
             }
 
             await this.sendMessage(m.chat, { text: reply }, { quoted: m })
