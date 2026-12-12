@@ -35,6 +35,7 @@
     "@sl-code-lords/photooxy": "^1.0.0",
     "@sl-code-lords/text-pro-me": "^1.0.0",
     "acrcloud": "^1.4.0",
+    "algochat-ai": "^1.0.0",
     "aki-api": "^6.0.8",
     "async-retry": "^1.3.3",
     "awesome-phonenumber": "^2.70.0",
