@@ -1,25 +1,17 @@
 import fs, { watchFile, unwatchFile } from 'fs'
-// ✅ BENAR: file-type v19+ hanya menyediakan named export
 import { fileTypeFromBuffer, fileTypeStream } from 'file-type'
-
 import chalk from 'chalk'
 import { fileURLToPath } from 'url'
 import moment from 'moment-timezone'
 import axios from 'axios'
 
-// JANGAN panggil protoType()/serialize() di sini — panggil di main.js setelah simple.js siap
-// import { protoType, serialize } from './lib/simple.js'
-// protoType()
-
 global.moment = moment
 
 /*============= WAKTU =============*/
-global.owner = [
-    ['62895368900456', 'Benniismael', true] // true = developer, agar error report terkirim
-]
+global.owner = [['62895368900456', 'Benniismael', true]]
 global.mods = []
 global.prems = []
-global.ram_usage = 600000000 // 600 MB
+global.ram_usage = 600000000
 global.packname = 'ig : Beni_230\'Benniismael'
 global.author = 'BENNIISMAEL & GHOST'
 global.wm = 'BOTSTYLEE'
@@ -27,7 +19,6 @@ global.no_wallet = ''
 global.nomorown = '62895368900456'
 global.titlebot = `⫹⫺ RPG BOT Whatsapp | By ${global.author}`
 
-// Guard file agar tidak crash saat startup jika file belum ada
 global.profil = fs.existsSync('./src/profil.jpg') ? fs.readFileSync('./src/profil.jpg') : Buffer.alloc(0)
 global.anunya = fs.existsSync('./src/anunya.jpg') ? fs.readFileSync('./src/anunya.jpg') : Buffer.alloc(0)
 
@@ -280,8 +271,14 @@ global.thumb = async function thumb(url, text, attribute) {
     }
 }
 
-global.pmenus = ["乂", "◈", "➭", "ଓ", "⟆•", "⳻", "•", "↬", "◈", "⭑", "ᯬ", "◉", "᭻", "»", "〆", "々", "⛥", "✗", "⚜", "⚚", "♪"].getRandom()
-global.htjava = ["乂", "⛶", "❏", "⫹⫺", "☰", "⎔", "✦", "⭔", "⬟", "⛊", "⚝"].getRandom()
+// ✅ PERBAIKAN: .getRandom() tidak tersedia saat config.js dimuat.
+// Gunakan Math.random() biasa.
+function pickRandom(arr) {
+    return arr[Math.floor(Math.random() * arr.length)]
+}
+
+global.pmenus = pickRandom(["乂", "◈", "➭", "ଓ", "⟆•", "⳻", "•", "↬", "◈", "⭑", "ᯬ", "◉", "᭻", "»", "〆", "々", "⛥", "✗", "⚜", "⚚", "♪"])
+global.htjava = pickRandom(["乂", "⛶", "❏", "⫹⫺", "☰", "⎔", "✦", "⭔", "⬟", "⛊", "⚝"])
 global.cmenut = htjava + "───『"
 global.cmenuh = "』───" + htjava
 global.cmenub = "│" + pmenus
