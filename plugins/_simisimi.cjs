@@ -5,7 +5,7 @@ var API_TIMEOUT = 60000
 var MAX_RETRIES = 2
 var RETRY_DELAY = 3000
 
-// Dola tetap, fallback ke LLM7.io dan Kilo Code (gratis tanpa key)
+// Dola tetap, fallback ke KiloCode (endpoint benar, gratis tanpa key)
 var AI_APIS = [
     {
         name: 'Dola',
@@ -15,29 +15,21 @@ var AI_APIS = [
         extract: (data) => data?.data?.answer || data?.answer || data?.result || data?.response || data?.message || data?.text || data?.data?.result || data?.data?.response || ''
     },
     {
-        name: 'LLM7',
-        url: 'https://api.llm7.io/v1/chat/completions',
-        method: 'POST',
-        headers: { 'Authorization': 'Bearer unused' },
-        params: (text) => ({
-            model: 'turbo',
-            messages: [{ role: 'user', content: text }],
-            max_tokens: 500,
-            temperature: 0.7
-        }),
-        extract: (data) => data?.choices?.[0]?.message?.content || ''
-    },
-    {
         name: 'KiloCode',
-        url: 'https://api.kilo.ai/api/gateway/chat/completions',
+        url: 'https://api.kilo.ai/api/gateway/v1/chat/completions',
         method: 'POST',
+        headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json, text/plain, */*'
+        },
         params: (text) => ({
             model: 'kilo-auto/free',
             messages: [{ role: 'user', content: text }],
             max_tokens: 500,
             temperature: 0.7
         }),
-        extract: (data) => data?.choices?.[0]?.message?.content || ''
+        extract: (data) => data?.choices?.[0]?.message?.content || data?.content || ''
     }
 ]
 
@@ -99,7 +91,6 @@ async function callApi(api, text) {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         'Accept': 'application/json, text/plain, */*'
     }
-
     if (api.headers) Object.assign(headers, api.headers)
 
     var res
@@ -160,9 +151,12 @@ handler.all = async function(m) {
         var user = (database.data.users && database.data.users[m.sender]) || {}
 
         var isPrivate = !m.isGroup
-        if (!isPrivate && chat.simi !== true) return
-        if (chat.isBanned || user.banned) return
+        if (!isPrivate && chat.simi !== true && chat.simi !== 'true') {
+            console.log(`[simisimi] Grup ${m.chat} belum enable simi (chat.simi = ${chat.simi})`)
+            return
+        }
 
+        if (chat.isBanned || user.banned) return
         if (processing.has(m.chat)) return
 
         var now = Date.now()
@@ -174,6 +168,8 @@ handler.all = async function(m) {
             var text = m.text.trim()
             var isBucin = BUCIN_REGEX.test(text)
             var systemPrompt = isBucin ? ROMANTIC_PREFIX : NORMAL_SYSTEM
+
+            console.log(`[simisimi] Memproses pesan dari ${m.sender}: "${text.slice(0, 50)}"`)
 
             if (typeof this.sendPresenceUpdate === 'function') {
                 this.sendPresenceUpdate('composing', m.chat).catch(() => {})
