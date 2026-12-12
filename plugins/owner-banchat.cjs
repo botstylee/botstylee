@@ -1,4 +1,3 @@
-// owner-banchat.cjs
 var handler = async (m, { conn, isOwner, text, isAdmin }) => {
     var who
     if (m.isGroup) {
