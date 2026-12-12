@@ -15,10 +15,6 @@ import { getContentType, proto, WAMessageStubType } from '@whiskeysockets/bailey
 
 var isNumber = x => typeof x === 'number' && !isNaN(x)
 
-/**
- * Normalisasi JID ke PN (Phone Number). Di Baileys v7, JID bisa @lid.
- * Prioritaskan Alt JID (PN) jika tersedia.
- */
 function toPnJid(jid, key = {}) {
     if (!jid) return ''
     if (jid.endsWith('@lid')) {
@@ -34,22 +30,26 @@ export async function handler(chatUpdate) {
     var m = chatUpdate.messages[chatUpdate.messages.length - 1]
     if (!m) return
     if (db.data == null) await loadDatabase()
+
+    // ══════════ CEK SUSPEND GRUP ══════════
+    if (m.key?.remoteJid?.endsWith('@g.us') && db.data?.chats?.[m.key.remoteJid]?.suspended) {
+        var _suspRaw = m.key?.participant || m.key?.participantAlt || m.key?.remoteJidAlt || m.key?.remoteJid || ''
+        var _suspNorm = String(_suspRaw).split('@')[0].split(':')[0]
+        var _ownerNums = (global.owner || []).map(o => String(Array.isArray(o) ? o[0] : o).replace(/\D/g, ''))
+        var _botNum = String(this.user?.id || this.user?.jid || '').split('@')[0].split(':')[0]
+        var _isOwnerInSuspended = _ownerNums.includes(_suspNorm) || _suspNorm === _botNum
+        if (!_isOwnerInSuspended) return
+    }
+
     try {
         m = smsg(this, m) || m
         if (!m) return
         m.exp = 0
         m.limit = false
 
-        // 🔧 PERBAIKAN: Normalisasi m.sender dan m.chat ke PN jika memungkinkan
-        const originalSender = m.sender
-        const originalChat = m.chat
+        // ✅ PERBAIKAN: JANGAN assign m.sender (getter). Gunakan variabel lokal.
         const senderPn = toPnJid(m.sender, m.key)
         const chatPn = toPnJid(m.chat, m.key)
-
-        // Gunakan PN untuk logika database & permission
-        // Tapi tetap simpan original untuk reply ke chat yang benar
-        m.sender = senderPn || m.sender
-        if (chatPn && !m.isGroup) m.chat = chatPn
 
         try {
             var user = db.data.users[m.sender]
@@ -75,7 +75,6 @@ export async function handler(chatUpdate) {
                 if (!isNumber(user.bank)) user.bank = 0
                 if (!isNumber(user.health)) user.health = 100
                 if (!isNumber(user.stamina)) user.stamina = 100
-                if (!isNumber(user.limit)) user.limit = 0
                 if (!isNumber(user.potion)) user.potion = 0
                 if (!isNumber(user.trash)) user.trash = 0
                 if (!isNumber(user.wood)) user.wood = 0
@@ -267,9 +266,10 @@ export async function handler(chatUpdate) {
                 if (!('reminder' in chat)) chat.reminder = false
                 if (!('nofirtex' in chat)) chat.nofirtext = false
                 if (!('groupexpired' in chat)) chat.groupexpired = false
+                if (!('game' in chat)) chat.game = false
                 if (!chat.groupexpired) { if (!isNumber(chat.expired)) chat.expired = 0 }
             } else {
-                db.data.chats[m.chat] = { isBanned: false, stiker: false, simi: false, welcome: false, detect: false, sWelcome: '', sBye: '', sPromote: '', sDemote: '', delete: true, antiLink: false, antiSwGrup: false, antiFlood: false, antiMedia: false, antiTagSW: false, antiKudeta: false, antiHidetag: false, antiFakeAdmin: false, antiPhishing: false, antiVirus: false, antiVirusLink: false, antiSpamCall: false, antiForceClose: false, antiMetaAI: false, viewonce: false, antiToxic: false, reminder: false, nofirtex: false, groupexpired: false, expired: 0 }
+                db.data.chats[m.chat] = { isBanned: false, stiker: false, simi: false, welcome: false, detect: false, sWelcome: '', sBye: '', sPromote: '', sDemote: '', delete: true, antiLink: false, antiSwGrup: false, antiFlood: false, antiMedia: false, antiTagSW: false, antiKudeta: false, antiHidetag: false, antiFakeAdmin: false, antiPhishing: false, antiVirus: false, antiVirusLink: false, antiSpamCall: false, antiForceClose: false, antiMetaAI: false, viewonce: false, antiToxic: false, reminder: false, nofirtex: false, groupexpired: false, expired: 0, game: false }
             }
 
             var settings = db.data.settings[this.user.jid]
@@ -290,15 +290,15 @@ export async function handler(chatUpdate) {
         if (m.chat == 'status@broadcast') return
         if (typeof m.text !== 'string') m.text = ''
 
-        // isROwner menggunakan senderPn yang sudah dinormalisasi
+        // ✅ isROwner pakai senderPn (variabel lokal, bukan m.sender)
         var ownerPnList = global.owner.map(([number]) => number?.replace(/[^0-9]/g, '') + '@s.whatsapp.net')
         var botPn = this.decodeJid(this.user.id) || this.user.jid
-        var isROwner = [botPn, ...ownerPnList].map(v => v?.replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender)
+        var isROwner = [botPn, ...ownerPnList].map(v => v?.replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(senderPn)
         var isOwner = isROwner || m.fromMe
         var settinge = db.data.settings[this.user.jid]
         if (!isOwner && settinge.self) return
-        var isMods = isOwner || global.mods.map(v => v.replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender)
-        var isPrems = isROwner || global.prems.map(v => v.replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender) || db.data.users[m.sender].premium
+        var isMods = isOwner || global.mods.map(v => v.replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(senderPn)
+        var isPrems = isROwner || global.prems.map(v => v.replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(senderPn) || db.data.users[m.sender].premium
 
         if (opts['queque'] && m.text && !m.fromMe && !(isMods || isPrems)) {
             var id = m.id
@@ -332,7 +332,7 @@ export async function handler(chatUpdate) {
         if (settinges.restrict && enable.antiToxic && !m.fromMe && m.isGroup && !isAdmin && !isOwner && isBotAdmin) {
             if (!m.fromMe && m.text.match(/(asadebangsat|Dakjal|anak setan|ngntd|ngentot|jancuk|kuntul|babi|kampang|kenthu|tempik|kimak|patek|kondom|bugil|seks|sex|sexy|tai|Tai|jancok|jembut|bokep|xnxx|xxx|xvideos|xvid|jilboob|seksi|Anjing|Babi|Kunyuk|Bajingan|Bangsat|Kampret|Kontol|Memek|Ngentot|Pentil|Perek|Pepek|Pecun|Bencong|Banci|Maho|Sinting|Lonte|Hencet|Taptei|Kampang|Keparat|Bejad|Gembel|Brengsek|Taek|Anjrit|Fuck|Tetek|Ngulum|Jembut|Totong|Kolop|Pukimak|bacot|Bacot|Juancok|asw|Bodat|Heang|Jancuk|Burit|Titit|Nenen|Bejat|Silit|Sempak|Fucking|Asshole|Bitch|Penis|Vagina|Klitoris|Kelentit|Borjong|Dancuk|anjg|Anjg|Bcd|bct|Bgsd|Bgst|bgsd|bgst|ajg|tolol|Tolol|Pantek|kondom|Teho|Bejat|Pantat|Bagudung|Babami|Kanciang|Bungul|Idiot|Kimak|Henceut|Kacuk|pukimak|goblok|bodo|Pussy|ngewe|Dick|Damn|Assu|tempek|celeng|shit|jingan|ngentot anjing ngewe|Dont use unlisted command|kontol|ngentod|colmek|alat vital|bangkinang|tits|tetek|coli|ngocok peli|ANJING!!!|kntl|ngtd|anying|amjin|sikontol|bang bros|ngocok|toket|A n j i n g|Tahi|anjass|biadap|bbii|biadab|Tomlol|dongo|dungu|anjk|bcot|BURUNG KECIL JAN SOK KERAS:V|nude|p3n1s|p3nis)/gi)) {
                 await this.sendPresenceUpdate('composing', m.chat)
-                var cBad = db.data.users[m.sender].warn += 1
+                db.data.users[m.sender].warn = (db.data.users[m.sender].warn || 0) + 1
                 var warning = db.data.users[m.sender].warn
                 if (warning >= 6) {
                     this.reply(m.chat, `*Over badword!*\nyou will be removed after 3 second`, m).then(() => {
@@ -340,7 +340,7 @@ export async function handler(chatUpdate) {
                         db.data.users[m.sender].warn = 0
                     })
                 } else {
-                    this.reply(m.chat, `*⺀ BADWORD DETECTOR ⺀*\n\n*Kamu mendapat peringatan : [ ${warning} / 6 ]*\n\n*Jangan berkata kasar atau menggunakan kalimat sampah sebanyak 6x atau kamu akan dikeluarkan dari grup secara otomatis.*\n\n▌│█║▌║▌║║▌║▌║█│▌▌│█║`, m)
+                    this.reply(m.chat, `*⺀ BADWORD DETECTOR ⺀*\n\n*Kamu mendapat peringatan : [ ${warning} / 6 ]*\n\n*Jangan berkata kasar atau menggunakan kalimat sampah sebanyak 6x atau kamu akan dikeluarkan dari grup secara otomatis.*`, m)
                 }
             }
         }
@@ -355,7 +355,9 @@ export async function handler(chatUpdate) {
             if (plugin.disabled) continue
             var __filename = join(___dirname, name)
             if (typeof plugin.all === 'function') {
-                try { await plugin.all.call(this, m, { chatUpdate, __dirname: ___dirname, __filename }) } catch (e) {
+                try {
+                    await plugin.all.call(this, m, { chatUpdate, __dirname: ___dirname, __filename })
+                } catch (e) {
                     console.error(e)
                     for (var [jid] of global.owner.filter(([number, _, isDeveloper]) => isDeveloper && number)) {
                         var data = (await this.onWhatsApp(jid).catch(() => []))[0] || {}
@@ -483,7 +485,6 @@ export async function participantsUpdate({ id, participants, action }) {
     if (db.data == null) await loadDatabase()
     var chat = db.data.chats[id] || {}
     var text = ''
-    log({ id, participants, action })
     switch (action) {
         case 'add': case 'remove':
             if (chat.welcome) {
@@ -507,7 +508,6 @@ export async function participantsUpdate({ id, participants, action }) {
 }
 
 export async function groupsUpdate(groupsUpdate) {
-    log({ groupsUpdate })
     var settinge = db.data.settings[this.user.jid]
     if (settinge.self) return
     for (var groupUpdate of groupsUpdate) {
@@ -525,7 +525,6 @@ export async function groupsUpdate(groupsUpdate) {
 }
 
 export async function deleteUpdate(message) {
-    log(message)
     if (Array.isArray(message.keys) && message.keys.length > 0) {
         var tasks = await Promise.allSettled(message.keys.map(async (key) => {
             if (key.fromMe || key.remoteJid == "status@broadcast") return
@@ -549,7 +548,7 @@ export async function deleteUpdate(message) {
 
 global.dfail = (type, m, conn) => {
     var msg = {
-        rowner: '```Oɴʟʏ ᴏᴡɴᴇʀ ᴄᴀɴ ᴀᴄᴄᴇꜱꜱ ᴛʜɪꜱ ᴄᴏᴍᴍᴀɴᴅ!!```', owner: '```Oɴʟʏ ᴏᴡɴᴇʀ ʙᴏᴛ ᴄᴀɴ ᴀᴄᴄᴇꜱꜱ ᴛʜɪꜱ ᴄᴏᴍᴍᴀɴᴅ!!!```', mods: '```Oɴʟʏ ᴍᴏᴅᴇʀᴀᴛᴏʀ ᴄᴀɴ ᴀᴄᴄᴇꜱꜱ ᴛʜɪꜱ ᴄᴏᴍᴍᴀɴᴅ!!```', premium: 'Pᴇʀɪɴᴛᴀʜ ɪɴɪ ʜᴀɴʏᴀ ᴜɴᴛᴜᴋ ᴍᴇᴍʙᴇʀ _*Pʀᴇᴍɪᴜᴍ*_ !', group: '```Pᴇʀɪɴᴛᴀʜ ɪɴɪ ʜᴀɴʏᴀ ᴅᴀᴘᴀᴛ ᴅɪɢᴜɴᴀᴋᴀɴ ᴅɪ ɢʀᴜᴘ!```', private: '```Pᴇʀɪɴᴛᴀʜ ɪɴɪ ʜᴀɴʏᴀ ᴅᴀᴘᴀᴛ ᴅɪɢᴜɴᴀᴋᴀɴ ᴅɪ Cʜᴀᴛ Pʀɪʙᴀᴅɪ!```', admin: 'Pᴇʀɪɴᴛᴀʜ ɪɴɪ ʜᴀɴʏᴀ ᴜɴᴛᴜᴋ *Aᴅᴍɪɴ* ɢʀᴜᴘ!', botAdmin: 'Jᴀᴅɪᴋᴀɴ ʙᴏᴛ ꜱᴇʙᴀɢᴀɪ *Aᴅᴍɪɴ* ᴜɴᴛᴜᴋ ᴍᴇɴɢɢᴜɴᴀᴋᴀɴ ᴘᴇʀɪɴᴛᴀʜ ɪɴɪ!', unreg: 'Sɪʟᴀʜᴋᴀɴ ᴅᴀғᴛᴀʀ ᴜɴᴛᴜᴋ ᴍᴇɴɢɢᴜɴᴀᴋᴀɴ ғɪᴛᴜʀ ɪɴɪ ᴅᴇɴɢᴀɴ ᴄᴀʀᴀ ᴍᴇɴɢᴇᴛɪᴋ:\n\n*#ᴅᴀғᴛᴀʀ ɴᴀᴍᴀ.ᴜᴍᴜʀ*\n\nCᴏɴᴛᴏʜ: *#ᴅᴀғᴛᴀʀ Mᴀɴᴜꜱɪᴀ.16*', restrict: 'Fɪᴛᴜʀ ɪɴɪ ᴅɪ *ᴅɪꜱᴀʙʟᴇ*!'
+        rowner: '```Oɴʟʏ ᴏᴡɴᴇʀ ᴄᴀɴ ᴀᴄᴄᴇꜱꜱ ᴛʜɪꜱ ᴄᴏᴍᴍᴀɴᴅ!!```', owner: '```Oɴʟʏ ᴏᴡɴᴇʀ ʙᴏᴛ ᴄᴀɴ ᴀᴄᴄᴇꜱꜱ ᴛʜɪꜱ ᴄᴏᴍᴍᴀɴᴅ!!!```', mods: '```Oɴʟʏ ᴍᴏᴅᴇʀᴀᴛᴏʀ ᴄᴀɴ ᴀᴄᴄᴇꜱꜱ ᴛʜɪꜱ ᴄᴏᴍᴍᴀɴᴅ!!```', premium: 'Pᴇʀɪɴᴛᴀʜ ɪɴɪ ʜᴀɴʏᴀ ᴜɴᴛᴜᴋ ᴍᴇᴍʙᴇʀ _*Pʀᴇᴍɪᴜᴍ*_ !', group: '```Pᴇʀɪɴᴛᴀʜ ɪɴɪ ʜᴀɴʏᴀ ᴅᴀᴘᴀᴛ ᴅɪɢᴜɴᴀᴋᴀɴ ᴅɪ ɢʀᴜᴘ!```', private: '```Pᴇʀɪɴᴛᴀʜ ɪɴɪ ʜᴀɴʏᴀ ᴅᴀᴘᴀᴛ ᴅɪɢᴜɴᴀᴋᴀɴ ᴅɪ Cʜᴀᴛ Pʀɪʙᴀᴅɪ!```', admin: 'Pᴇʀɪɴᴛᴀʜ ɪɴɪ ʜᴀɴʏᴀ ᴜɴᴛᴜᴋ *Aᴅᴍɪɴ* ɢʀᴜᴘ!', botAdmin: 'Jᴀᴅɪᴋᴀɴ ʙᴏᴛ ꜱᴇʙᴀɢᴀɪ *Aᴅᴍɪɴ* ᴜɴᴛᴜᴋ ᴍᴇɴɢɢᴜɴᴀᴋᴀɴ ᴘᴇʀɪɴᴛᴀʜ ɪɴɪ!', unreg: 'Sɪʟᴀʜᴋᴀɴ ᴅᴀғᴛᴀʀ ᴜɴᴛᴜᴋ ᴍᴇɴɢɢᴜɴᴀᴋᴀɴ ғɪᴛᴜʀ ɪɴɪ ᴅᴇɴɢᴀɴ ᴄᴀʀᴀ ᴍᴇɴɢᴇᴛɪᴋ:\n\n*#ᴅᴀғᴛᴀʀ ɴᴀᴍᴀ.ᴜᴍᴜʀ*', restrict: 'Fɪᴛᴜʀ ɪɴɪ ᴅɪ *ᴅɪꜱᴀʙʟᴇ*!'
     } [type]
     if (msg) return m.reply(msg)
 }
