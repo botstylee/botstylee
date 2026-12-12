@@ -5,6 +5,7 @@
 //   • Pengecekan bot admin SEBELUM hapus/kick
 //   • Hapus pesan + kick dengan verifikasi
 //   • Notifikasi anti-spam (cooldown per pengirim)
+//   • Deteksi link grup WhatsApp saja (chat.whatsapp.com)
 // ============================================================
 
 var handler = m => m
