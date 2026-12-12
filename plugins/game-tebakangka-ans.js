@@ -1,6 +1,6 @@
 var handler = m => m
 
-handler.all = async function (m, { conn }) {
+handler.all = async function (m) {
     var conn2 = this
     conn2.tebakangka = conn2.tebakangka ? conn2.tebakangka : {}
     var id = m.sender
