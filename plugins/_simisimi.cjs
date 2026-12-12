@@ -1,11 +1,11 @@
 var handler = m => m
 
 var COOLDOWN_MS = 1500
-var API_TIMEOUT = 60000 // naikkan jadi 60 detik
+var API_TIMEOUT = 60000
 var MAX_RETRIES = 2
 var RETRY_DELAY = 3000
 
-// Daftar API AI — dicoba berurutan sampai ada yang berhasil
+// Dola tetap dipertahankan, API lain diganti dengan yang gratis tanpa key
 var AI_APIS = [
     {
         name: 'Dola',
@@ -14,22 +14,16 @@ var AI_APIS = [
         extract: (data) => data?.data?.answer || data?.answer || data?.result || data?.response || data?.message || data?.text || data?.data?.result || data?.data?.response || ''
     },
     {
-        name: 'YanzBotz',
-        url: 'https://api.yanzbotz.my.id/api/ai/chatgpt',
-        params: (text) => ({ text }),
-        extract: (data) => data?.result || data?.answer || data?.response || data?.message || ''
+        name: 'Pollinations',
+        url: 'https://text.pollinations.ai/openai',
+        params: (text) => ({ model: 'openai-fast', messages: JSON.stringify([{ role: 'user', content: text }]) }),
+        extract: (data) => data?.choices?.[0]?.message?.content || data?.content || ''
     },
     {
-        name: 'BetaBotz',
-        url: 'https://api.betabotz.eu.org/api/ai/chatgpt',
-        params: (text) => ({ text, apikey: 'BetaBotz123' }),
-        extract: (data) => data?.result || data?.answer || data?.response || data?.message || ''
-    },
-    {
-        name: 'Llama',
-        url: 'https://api.yanzbotz.my.id/api/ai/llama',
-        params: (text) => ({ text }),
-        extract: (data) => data?.result || data?.answer || data?.response || data?.message || ''
+        name: 'KeylessAI',
+        url: 'https://keylessai.thryx.workers.dev/v1/chat/completions',
+        params: (text) => ({ model: 'gpt-4o', messages: JSON.stringify([{ role: 'user', content: text }]) }),
+        extract: (data) => data?.choices?.[0]?.message?.content || ''
     }
 ]
 
@@ -37,28 +31,26 @@ var BUCIN_REGEX = /\b(sayang+|ayang|ayank|cint[aiu]|kangen|rindu|lopyou|love ?yo
 
 var ROMANTIC_PREFIX = 'Kamu adalah kekasih yang sangat bucin, romantis, manis, dan perhatian. Balas pesan berikut dengan gaya pacar yang sayang banget: hangat, sedikit manja, pakai panggilan "sayang", maksimal 2-3 kalimat, jangan pernah mengaku sebagai AI. Pesan: '
 
+var NORMAL_SYSTEM = 'Kamu adalah botstylee, asisten WhatsApp yang ramah dan membantu. Jawab dengan singkat, jelas, dan sopan. Jika ditanya siapa namamu, jawab "botstylee". Jangan pernah mengaku sebagai AI dari Google atau OpenAI.'
+
 var ROMANTIC_FALLBACK = [
     'Aduhh kamu tuh ya… bikin aku senyum-senyum sendiri 🥰 Aku sayang banget sama kamu ❤️',
     'Iya sayang, aku juga kangen kamu banget 😘 Jangan pergi jauh-jauh ya…',
     'Kamu itu rumah buat aku 💕 Peluk virtual dulu ya 🤗❤️',
     'Sayang, kamu tahu nggak? Setiap chat dari kamu bikin hari aku jadi indah 🥹💖',
     'Aww, kamu manis banget sih 😍 Aku makin sayang deh 💗',
-    'Peluuuk 🫂 Aku di sini terus buat kamu, sayangku ❤️',
-    'Kamu + aku = selamanya, ya? 😘💍',
-    'Jangan gitu dong… aku jadi makin jatuh cinta 🥰💘'
+    'Peluuuk 🫂 Aku di sini terus buat kamu, sayangku ❤️'
 ]
 
 var GENERIC_FALLBACK = [
     'Hmm, aku lagi agak lambat mikir nih. Coba tanya lagi ya 😊',
     'Maaf ya, aku lagi sibuk sebentar. Nanti aku balas lagi ya 🙏',
-    'Waduh, sinyal aku lagi jelek. Coba lagi sebentar lagi ya 😅',
-    'Aku dengar kok, cuma lagi bingung mau jawab apa. Hehe 😄',
-    'Sebentar ya, aku lagi loading… 🌀'
+    'Waduh, sinyal aku lagi jelek. Coba lagi sebentar lagi ya 😅'
 ]
 
 var lastReply = new Map()
 var processing = new Set()
-var failedApis = new Map() // name -> timestamp gagal terakhir
+var failedApis = new Map()
 
 setInterval(() => {
     var now = Date.now()
@@ -101,8 +93,7 @@ async function callApi(api, text) {
     return answer || ''
 }
 
-async function askAI(text) {
-    // Urutkan API: yang belum pernah gagal didahulukan
+async function askAI(text, systemPrompt) {
     var now = Date.now()
     var apis = [...AI_APIS].sort((a, b) => {
         var aFailed = failedApis.get(a.name) || 0
@@ -110,11 +101,14 @@ async function askAI(text) {
         return aFailed - bFailed
     })
 
+    // Sisipkan system prompt ke teks jika ada
+    var finalText = systemPrompt ? `${systemPrompt}\n\nPesan: ${text}` : text
+
     for (var api of apis) {
         for (var attempt = 1; attempt <= MAX_RETRIES; attempt++) {
             try {
                 console.log(`[simisimi] Mencoba ${api.name} (percobaan ${attempt})...`)
-                var answer = await callApi(api, text)
+                var answer = await callApi(api, finalText)
                 if (answer) {
                     console.log(`[simisimi] ✅ ${api.name} berhasil`)
                     failedApis.delete(api.name)
@@ -125,7 +119,6 @@ async function askAI(text) {
             } catch (err) {
                 var errMsg = err?.message || String(err)
                 console.error(`[simisimi] ❌ ${api.name} gagal (percobaan ${attempt}): ${errMsg}`)
-                // Tandai API ini gagal
                 failedApis.set(api.name, Date.now())
                 if (attempt < MAX_RETRIES) await new Promise(r => setTimeout(r, RETRY_DELAY))
             }
@@ -160,13 +153,15 @@ handler.all = async function(m) {
         try {
             var text = m.text.trim()
             var isBucin = BUCIN_REGEX.test(text)
-            var prompt = isBucin ? ROMANTIC_PREFIX + text : text
+
+            // Hanya bucin kalau pesan mengandung kata/emoji bucin
+            var systemPrompt = isBucin ? ROMANTIC_PREFIX : NORMAL_SYSTEM
 
             if (typeof this.sendPresenceUpdate === 'function') {
                 this.sendPresenceUpdate('composing', m.chat).catch(() => {})
             }
 
-            var reply = await askAI(prompt)
+            var reply = await askAI(text, systemPrompt)
 
             if (!reply && isBucin) {
                 reply = pick(ROMANTIC_FALLBACK)
@@ -175,7 +170,6 @@ handler.all = async function(m) {
 
             if (!reply) {
                 console.error('[simisimi] Semua API gagal')
-                // Fallback generik agar bot tidak diam total
                 if (isPrivate) {
                     reply = pick(GENERIC_FALLBACK)
                 } else {
