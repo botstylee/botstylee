@@ -1,10 +1,11 @@
-// ============================================================
-//  group-automod.cjs — Rules Engine / Automod Grup
+// ======================================================================
+//  kalo ambil ini fiture jangan di apis autornya ya 
+//  https://github.com/botstylee/botstylee — Rules Engine / Automod Grup
 //  Admin bisa membuat aturan otomatis (IF condition THEN action)
 //  tanpa mengubah kode. Aturan disimpan di db.data.chats[jid].rules
-//
+//  Create By Benniismael
 //  Command: .rule add, .rule del, .rule list, .rule test
-// ============================================================
+// ======================================================================
 
 var handler = m => m
 
