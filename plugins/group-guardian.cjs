@@ -1,5 +1,5 @@
 // ==============================================================================
-//  kalo ambil ini fiture jangan di apis autornya ya 
+//  kalo ambil ini fiture jangan di apus autornya ya 
 //  https://github.com/botstylee/botstylee — Penjaga Grup Terpadu (versi ringkas)
 //  Fitur: antilink, antihidetag, antivirus, antikudeta,
 //         autoclose, dan log aktivitas ke grup log.
