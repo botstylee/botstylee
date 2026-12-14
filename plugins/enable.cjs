@@ -4,7 +4,6 @@ var handler = async (m, {
     command,
     args,
     isOwner,
-    isAdmin,
     isROwner
 }) => {
     var isEnable = /true|enable|(turn)?on|1/i.test(command)
@@ -71,13 +70,28 @@ var handler = async (m, {
         else delete chat[key + '_enabledBy']
     }
 
-    var toggle = (key, label = key, requireOwnerToDisable = true) => {
+    // Helper untuk fitur yang bisa di-enable/disable bebas oleh admin grup
+    var toggle = (key, label = key) => {
         requireGroupAdmin()
-        if (!isEnable && requireOwnerToDisable && !isOwner) {
-            throw 'Hanya owner yang bisa mematikan fitur ini'
-        }
         if (chat[key] === isEnable) throw `${label} sudah ${isEnable ? 'aktif' : 'mati'}`
         setFlag(key)
+    }
+
+    // Helper untuk fitur keamanan: hanya owner yang bisa mematikan
+    var toggleOwnerOnly = (key, label = key) => {
+        requireGroupAdmin()
+        if (!isEnable && !isOwner) throw 'Hanya owner yang bisa mematikan fitur ini'
+        if (chat[key] === isEnable) throw `${label} sudah ${isEnable ? 'aktif' : 'mati'}`
+        setFlag(key)
+    }
+
+    // Helper untuk fitur global bot (khusus rownowner)
+    var toggleGlobal = (key, label = key) => {
+        if (!isROwner) { global.dfail('rowner', m, conn); throw false }
+        var current = key === 'public' ? !bot.self : bot[key]
+        if (current === isEnable) throw `${label} sudah ${isEnable ? 'aktif' : 'mati'}`
+        if (key === 'public') bot.self = !isEnable
+        else bot[key] = isEnable
     }
 
     // ── Switch fitur ──
@@ -97,124 +111,141 @@ var handler = async (m, {
             toggle('stiker'); break
 
         case 'game':
-            toggle('game', 'game', false); break
+            toggle('game'); break
+
+        case 'autoclose':
+            toggle('autoClose', 'autoclose'); break
 
         case 'delete':
-            toggle('delete', 'delete', false); break
+            toggle('delete'); break
 
         case 'detect':
-            toggle('detect', 'detect', false); break
+            toggle('detect'); break
 
         case 'viewonce':
-            toggle('viewonce', 'viewonce', false); break
+            toggle('viewonce'); break
 
         case 'reminder':
-            toggle('reminder', 'reminder', false); break
+            toggle('reminder'); break
 
         // ══════════ KEAMANAN GRUP ══════════
         case 'antilink':
-            toggle('antiLink'); break
+            toggleOwnerOnly('antiLink'); break
 
         case 'antifakeadmin':
-            toggle('antiFakeAdmin'); break
+            toggleOwnerOnly('antiFakeAdmin'); break
 
         case 'antiflood':
-            toggle('antiFlood', 'antiFlood', false); break
+            toggle('antiFlood'); break
 
         case 'antimedia':
-            toggle('antiMedia'); break
+            toggleOwnerOnly('antiMedia'); break
 
         case 'antihidetag':
-            toggle('antiHidetag'); break
+            toggleOwnerOnly('antiHidetag'); break
 
         case 'antikudeta':
-            toggle('antiKudeta'); break
+            toggleOwnerOnly('antiKudeta'); break
 
         case 'antiswgrup':
         case 'antisw':
         case 'antiswgroup':
-            toggle('antiSwGrup'); break
+            toggleOwnerOnly('antiSwGrup'); break
 
         case 'antitagsw':
-            toggle('antiTagSW', 'antiTagSW', false); break
+            toggle('antiTagSW'); break
 
         case 'antiphishing':
-            toggle('antiPhishing'); break
+            toggleOwnerOnly('antiPhishing'); break
 
         case 'antiviruslink':
-            toggle('antiVirusLink'); break
+            toggleOwnerOnly('antiVirusLink'); break
 
         case 'antivirus':
-            toggle('antiVirus'); break
+            toggleOwnerOnly('antiVirus'); break
 
         case 'antiforceclose':
-            toggle('antiForceClose'); break
+            toggleOwnerOnly('antiForceClose'); break
 
         case 'antimetaai':
-            toggle('antiMetaAI'); break
+            toggleOwnerOnly('antiMetaAI'); break
 
         case 'antispamcall':
-            toggle('antiSpamCall'); break
+            toggleOwnerOnly('antiSpamCall'); break
 
         case 'antispam':
-            toggle('antiSpam'); break
+            toggleOwnerOnly('antiSpam'); break
 
         case 'antitoxic':
-            toggle('antiToxic', 'antiToxic', false); break
+            toggle('antiToxic'); break
 
         case 'nofirtex':
-            toggle('nofirtex', 'nofirtex', false); break
+            toggle('nofirtex'); break
 
-        // ══════════ BOT GLOBAL ══════════
+        // ══════════ BOT GLOBAL (OWNER) ══════════
         case 'public':
-            if (!isROwner) { global.dfail('rowner', m, conn); throw false }
-            if (bot.self === !isEnable) throw `public sudah ${isEnable ? 'aktif' : 'mati'}`
-            bot.self = !isEnable
-            break
+            toggleGlobal('public'); break
 
         case 'pconly':
-            if (!isROwner) { global.dfail('rowner', m, conn); throw false }
-            if (bot.pconly === isEnable) throw `pconly sudah ${isEnable ? 'aktif' : 'mati'}`
-            bot.pconly = isEnable
-            break
+            toggleGlobal('pconly'); break
 
         case 'restrict':
-            if (!isROwner) { global.dfail('rowner', m, conn); throw false }
-            if (bot.restrict === isEnable) throw `restrict sudah ${isEnable ? 'aktif' : 'mati'}`
-            bot.restrict = isEnable
-            break
+            toggleGlobal('restrict'); break
 
         case 'autoread':
-            if (!isROwner) { global.dfail('rowner', m, conn); throw false }
-            if (bot.autoread === isEnable) throw `autoread sudah ${isEnable ? 'aktif' : 'mati'}`
-            bot.autoread = isEnable
-            break
+            toggleGlobal('autoread'); break
 
         // ══════════ DEFAULT ══════════
         default:
             return m.reply(`
-*List opsi yang tersedia:*
-
-▸ *Grup umum:*
-welcome, simi, autosticker, game, delete, detect, viewonce, reminder
-
-▸ *Keamanan grup:*
-antilink, antifakeadmin, antiflood, antimedia, antihidetag,
-antikudeta, antiswgrup, antitagsw, antiphishing, antiviruslink,
-antivirus, antiforceclose, antimetaai, antispamcall, antispam,
-antitoxic, nofirtex
-
-▸ *Bot global (owner):*
-public, pconly, restrict, autoread
+╭─〔 *LIST OPTION* 〕─⬣
+│
+├─ *Grup Umum:*
+│  ◦ welcome
+│  ◦ simi
+│  ◦ game
+│  ◦ autoclose
+│  ◦ autosticker
+│  ◦ delete
+│  ◦ detect
+│  ◦ viewonce
+│  ◦ reminder
+│
+├─ *Keamanan Grup:*
+│  ◦ antilink
+│  ◦ antifakeadmin
+│  ◦ antiflood
+│  ◦ antimedia
+│  ◦ antihidetag
+│  ◦ antikudeta
+│  ◦ antiswgrup
+│  ◦ antitagsw
+│  ◦ antiphishing
+│  ◦ antiviruslink
+│  ◦ antivirus
+│  ◦ antiforceclose
+│  ◦ antimetaai
+│  ◦ antispamcall
+│  ◦ antispam
+│  ◦ antitoxic
+│  ◦ nofirtex
+│
+├─ *Bot Global (Owner):*
+│  ◦ public
+│  ◦ pconly
+│  ◦ restrict
+│  ◦ autoread
+│
+╰────────────⬣
 
 *Contoh:*
-${usedPrefix}enable simi
-${usedPrefix}disable antilink
+▸ ${usedPrefix}enable autoclose
+▸ ${usedPrefix}disable antilink
 `.trim())
     }
 
-    // ── Kirim konfirmasi ──
-    await m.reply(`*${type}* berhasil di *${isEnable ? 'nyalakan' : 'matikan'}*`)
+    // ── Konfirmasi ──
+    m.reply(`✅ *${type}* berhasil di *${isEnable ? 'nyalakan' : 'matikan'}*`)
 }
 
 handler.help = ['en', 'dis'].map(v => v + 'able *option*')
