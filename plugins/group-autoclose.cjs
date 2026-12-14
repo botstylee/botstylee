@@ -1,45 +1,50 @@
 // create by botstylee
 // Auto tutup grup jam 22:00, buka jam 05:00
-// Bot harus admin di grup
-// State per grup: db.data.chats[groupId].autoClose = true/false
+// Diaktifkan via .enable autoclose (sama seperti antilink)
 
 var cron = require('node-cron')
 
 var CLOSE_HOUR = 22
 var OPEN_HOUR = 5
 
+function getNumber(jid) {
+    if (!jid) return ''
+    return String(jid).split('@')[0].split(':')[0].replace(/\D/g, '')
+}
+
+function findParticipantByJid(meta, jid) {
+    if (!jid || !meta?.participants) return null
+    var num = getNumber(jid)
+    if (!num) return null
+    return meta.participants.find(function(p) {
+        if (!p) return false
+        if (getNumber(p.id) === num) return true
+        if (p.lid && getNumber(p.lid) === num) return true
+        if (p.phoneNumber && getNumber(p.phoneNumber) === num) return true
+        if (p.jid && getNumber(p.jid) === num) return true
+        return false
+    }) || null
+}
+
+function isAdminInMeta(meta, jid) {
+    var p = findParticipantByJid(meta, jid)
+    return !!(p && (p.admin === 'admin' || p.admin === 'superadmin'))
+}
+
+function isBotAdminInMeta(meta, conn) {
+    var botIds = [conn.user?.id, conn.user?.jid, conn.user?.lid].filter(Boolean)
+    for (var id of botIds) {
+        if (isAdminInMeta(meta, id)) return true
+    }
+    return false
+}
+
 function tagAll(participants) {
-    return participants
-        .filter(p => p.id)
-        .map(p => '@' + p.id.split('@')[0])
-        .join(' ')
+    return participants.filter(p => p.id).map(p => '@' + p.id.split('@')[0]).join(' ')
 }
 
 function mentionList(participants) {
-    return participants
-        .filter(p => p.id)
-        .map(p => p.id)
-}
-
-function normalizeJid(jid) {
-    if (!jid || typeof jid !== 'string') return ''
-    var parts = jid.split('@')
-    if (parts.length < 2) return jid
-    return parts[0].split(':')[0] + '@' + parts[1]
-}
-
-// ✅ LID-safe: cari participant berdasarkan id, lid, atau phoneNumber
-function findParticipant(meta, jid) {
-    if (!jid || !meta?.participants) return null
-    var norm = normalizeJid(jid)
-    var num = String(jid).split('@')[0].split(':')[0]
-    return meta.participants.find(function(p) {
-        if (!p) return false
-        if (p.id === jid || p.lid === jid || p.phoneNumber === jid) return true
-        if (norm && (normalizeJid(p.id) === norm || normalizeJid(p.lid || '') === norm || normalizeJid(p.phoneNumber || '') === norm)) return true
-        var pnum = String(p.id || p.lid || p.phoneNumber || '').split('@')[0].split(':')[0]
-        return !!(num && pnum === num)
-    }) || null
+    return participants.filter(p => p.id).map(p => p.id)
 }
 
 var GOODNIGHT = `🌙 *SELAMAT MALAM, KELUARGA TERCINTA* 🌙
@@ -74,15 +79,12 @@ Semoga harimu menyenangkan, rezekinya lancar, dan semua urusan dipermudah. Selam
 
 var lastRun = {}
 
-async function processGroup(conn, groupId, chat, action) {
+async function processGroup(conn, groupId, action) {
     try {
         var meta = await conn.groupMetadata(groupId)
         var participants = meta.participants || []
 
-        var botRaw = conn.user?.id || conn.user?.jid || ''
-        var botP = findParticipant(meta, botRaw)
-        var isBotAdmin = botP && (botP.admin === 'admin' || botP.admin === 'superadmin')
-        if (!isBotAdmin) {
+        if (!isBotAdminInMeta(meta, conn)) {
             console.log(`[autoclose] Bot bukan admin di ${groupId}, skip`)
             return
         }
@@ -131,12 +133,12 @@ async function checkAndRun(conn, db) {
     for (var groupId in chats) {
         if (!groupId.endsWith('@g.us')) continue
         var chat = chats[groupId]
+        // ✅ Hanya proses grup yang flag autoClose-nya true (di-set via .enable autoclose)
         if (!chat.autoClose) continue
-        await processGroup(conn, groupId, chat, action)
+        await processGroup(conn, groupId, action)
     }
 }
 
-// cron tiap menit
 cron.schedule('* * * * *', async () => {
     if (!global.conn || !global.db || !global.db.data) return
     try {
@@ -151,70 +153,21 @@ cron.schedule('* * * * *', async () => {
 
 var handler = m => m
 
-handler.command = /^(autoclose|autocloseon|autocloseoff)$/i
+handler.command = /^(autoclose)$/i
 handler.tags = ['group']
-handler.help = ['autoclose on', 'autoclose off', 'autoclose status']
-handler.admin = true
+handler.help = ['autoclose']
 handler.group = true
 
-handler.call = async function (m, { conn, args, command }) {
-    var db = global.db
-    if (!db.data.chats[m.chat]) db.data.chats[m.chat] = {}
-    var chat = db.data.chats[m.chat]
-
-    // ✅ PERBAIKAN: cek admin LID-safe pakai participantAlt
-    try {
-        var meta = await conn.groupMetadata(m.chat)
-        var rawSender = m.key?.participantAlt || m.key?.participant || m.sender || ''
-        var senderP = findParticipant(meta, rawSender)
-
-        // Fallback: jika m.sender LID, coba participantAlt
-        if (!senderP && m.key?.participantAlt) {
-            senderP = findParticipant(meta, m.key.participantAlt)
-        }
-
-        var isAdmin = senderP?.admin === 'admin' || senderP?.admin === 'superadmin'
-        if (!isAdmin) {
-            return conn.reply(m.chat, `⚠️ Fitur ini hanya untuk *admin grup*.\n\nJika kamu yakin sudah admin, tunggu beberapa detik lalu coba lagi.`, m)
-        }
-    } catch (e) {
-        return conn.reply(m.chat, `❌ Gagal cek admin: ${e.message}`, m)
-    }
-
-    if (command === 'autocloseon') {
-        chat.autoClose = true
-        return conn.reply(m.chat,
-            `🌙 *AUTO TUTUP-BUKA GRUP AKTIF* ☀️\n\n` +
-            `Grup ini akan otomatis:\n` +
-            `• Ditutup pukul *22.00 WIB*\n` +
-            `• Dibuka pukul *05.00 WIB*\n\n` +
-            `_Pastikan bot tetap admin agar fitur ini berjalan lancar._`, m)
-    }
-
-    if (command === 'autocloseoff') {
-        chat.autoClose = false
-        return conn.reply(m.chat, `☀️ Auto tutup-buka grup *dimatikan*.`, m)
-    }
-
-    var sub = (args[0] || '').toLowerCase()
-    if (sub === 'on') {
-        chat.autoClose = true
-        return conn.reply(m.chat, `🌙 *AUTO TUTUP-BUKA GRUP AKTIF* ☀️\n\nGrup ditutup pukul *22.00 WIB* dan dibuka pukul *05.00 WIB*.`, m)
-    }
-    if (sub === 'off') {
-        chat.autoClose = false
-        return conn.reply(m.chat, `☀️ Auto tutup-buka grup *dimatikan*.`, m)
-    }
-
+handler.call = async function (m, { conn }) {
+    var chat = db.data.chats[m.chat] || {}
     return conn.reply(m.chat,
         `📋 *AUTO TUTUP-BUKA GRUP*\n\n` +
         `Status: *${chat.autoClose ? '✅ AKTIF' : '❌ NONAKTIF'}*\n` +
         `Jadwal tutup: *22.00 WIB*\n` +
         `Jadwal buka: *05.00 WIB*\n\n` +
-        `*Command:*\n` +
-        `• \`.autoclose on\` — aktifkan\n` +
-        `• \`.autoclose off\` — matikan\n` +
-        `• \`.autoclose status\` — lihat status\n\n` +
+        `*Cara mengaktifkan:*\n` +
+        `• \`.enable autoclose\` — aktifkan\n` +
+        `• \`.disable autoclose\` — matikan\n\n` +
         `_Bot harus admin agar fitur ini berfungsi._`, m)
 }
 
