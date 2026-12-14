@@ -247,6 +247,7 @@ export async function handler(chatUpdate) {
                 if (!('sPromote' in chat)) chat.sPromote = ''
                 if (!('sDemote' in chat)) chat.sDemote = ''
                 if (!('delete' in chat)) chat.delete = true
+                if (!('autoClose' in chat)) chat.autoClose = false
                 if (!('antiLink' in chat)) chat.antiLink = false
                 if (!('antiSwGrup' in chat)) chat.antiSwGrup = false
                 if (!('antiFlood' in chat)) chat.antiFlood = false
@@ -269,7 +270,7 @@ export async function handler(chatUpdate) {
                 if (!('game' in chat)) chat.game = false
                 if (!chat.groupexpired) { if (!isNumber(chat.expired)) chat.expired = 0 }
             } else {
-                db.data.chats[m.chat] = { isBanned: false, stiker: false, simi: false, welcome: false, detect: false, sWelcome: '', sBye: '', sPromote: '', sDemote: '', delete: true, antiLink: false, antiSwGrup: false, antiFlood: false, antiMedia: false, antiTagSW: false, antiKudeta: false, antiHidetag: false, antiFakeAdmin: false, antiPhishing: false, antiVirus: false, antiVirusLink: false, antiSpamCall: false, antiForceClose: false, antiMetaAI: false, viewonce: false, antiToxic: false, reminder: false, nofirtex: false, groupexpired: false, expired: 0, game: false }
+                db.data.chats[m.chat] = { isBanned: false, stiker: false, simi: false, welcome: false, detect: false, sWelcome: '', sBye: '', sPromote: '', sDemote: '', delete: true, autoclose: false, antiLink: false, antiSwGrup: false, antiFlood: false, antiMedia: false, antiTagSW: false, antiKudeta: false, antiHidetag: false, antiFakeAdmin: false, antiPhishing: false, antiVirus: false, antiVirusLink: false, antiSpamCall: false, antiForceClose: false, antiMetaAI: false, viewonce: false, antiToxic: false, reminder: false, nofirtex: false, groupexpired: false, expired: 0, game: false }
             }
 
             var settings = db.data.settings[this.user.jid]
