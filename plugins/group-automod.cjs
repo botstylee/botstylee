@@ -1,5 +1,5 @@
 // ======================================================================
-//  kalo ambil ini fiture jangan di apis autornya ya 
+//  kalo ambil ini fiture jangan di apus autornya ya 
 //  https://github.com/botstylee/botstylee — Rules Engine / Automod Grup
 //  Admin bisa membuat aturan otomatis (IF condition THEN action)
 //  tanpa mengubah kode. Aturan disimpan di db.data.chats[jid].rules
