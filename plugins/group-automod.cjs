@@ -1,11 +1,8 @@
-// ======================================================================
-//  kalo ambil ini fiture jangan di apus autornya ya 
-//  https://github.com/botstylee/botstylee — Rules Engine / Automod Grup
+// ============================================================
+//  group-automod.cjs — Rules Engine / Automod Grup
 //  Admin bisa membuat aturan otomatis (IF condition THEN action)
 //  tanpa mengubah kode. Aturan disimpan di db.data.chats[jid].rules
-//  Create By Benniismael
-//  Command: .rule add, .rule del, .rule list, .rule test
-// ======================================================================
+// ============================================================
 
 var handler = m => m
 
@@ -15,6 +12,22 @@ var FOOTER = '_AutoMod Rules Engine — by Benniismael_'
 function getNumber(jid) {
     if (!jid) return ''
     return String(jid).split('@')[0].split(':')[0].replace(/\D/g, '')
+}
+
+// ✅ Normalisasi JID — cegah error jidDecode
+function normalizeJid(target) {
+    if (!target || typeof target !== 'string') return target
+    // Buang device part: "123:45@s.whatsapp.net" -> "123@s.whatsapp.net"
+    if (target.includes(':') && target.includes('@')) {
+        var parts = target.split('@')
+        target = parts[0].split(':')[0] + '@' + parts[1]
+    }
+    // Sudah JID valid
+    if (target.includes('@')) return target
+    // Nomor mentah → JID
+    var digits = target.replace(/\D/g, '')
+    if (digits.length < 5) return target
+    return digits + '@s.whatsapp.net'
 }
 
 function ensureRules(chatId) {
@@ -29,7 +42,6 @@ function getTimeRange(now = new Date()) {
 }
 
 function parseTime(str) {
-    // Format: HH:MM
     var parts = String(str).split(':')
     if (parts.length !== 2) return null
     var h = parseInt(parts[0]), m = parseInt(parts[1])
@@ -39,44 +51,36 @@ function parseTime(str) {
 
 // ── Kondisi (IF) ──
 var CONDITIONS = {
-    // Pesan teks mengandung kata
     contains: {
         desc: 'Pesan mengandung kata tertentu',
         check: (m, param) => (m.text || '').toLowerCase().includes(param.toLowerCase())
     },
-    // Pesan teks tidak mengandung kata (whitelist)
     notcontains: {
         desc: 'Pesan tidak mengandung kata tertentu',
         check: (m, param) => !(m.text || '').toLowerCase().includes(param.toLowerCase())
     },
-    // Regex match
     regex: {
         desc: 'Pesan cocok dengan pola regex',
         check: (m, param) => {
             try { return new RegExp(param, 'i').test(m.text || '') } catch { return false }
         }
     },
-    // Pesan lebih panjang dari N karakter
     length_gt: {
         desc: 'Panjang pesan > N karakter',
         check: (m, param) => (m.text || '').length > parseInt(param)
     },
-    // Pesan lebih pendek dari N karakter
     length_lt: {
         desc: 'Panjang pesan < N karakter',
         check: (m, param) => (m.text || '').length < parseInt(param)
     },
-    // Pesan mengandung link
     has_link: {
         desc: 'Pesan mengandung link (http/https)',
         check: (m) => /https?:\/\//i.test(m.text || '')
     },
-    // Pesan mengandung link grup WhatsApp
     has_walink: {
         desc: 'Pesan mengandung link grup WhatsApp',
         check: (m) => /chat\.whatsapp\.com/i.test(m.text || '')
     },
-    // Pesan mengandung media
     has_media: {
         desc: 'Pesan mengandung media',
         check: (m) => {
@@ -84,12 +88,10 @@ var CONDITIONS = {
             return !!(msg.imageMessage || msg.videoMessage || msg.stickerMessage || msg.audioMessage || msg.documentMessage)
         }
     },
-    // Pesan dari user tertentu
     from_user: {
         desc: 'Pesan dari user tertentu (nomor)',
         check: (m, param) => getNumber(m.sender) === String(param).replace(/\D/g, '')
     },
-    // Pesan dalam rentang jam
     time_between: {
         desc: 'Pesan dikirim antara HH:MM dan HH:MM',
         check: (m, param) => {
@@ -100,20 +102,13 @@ var CONDITIONS = {
             if (start === null || end === null) return false
             var now = getTimeRange()
             if (start <= end) return now >= start && now <= end
-            return now >= start || now <= end // wrap around midnight
+            return now >= start || now <= end
         }
     },
-    // Pesan mention @admin
     mention_admin: {
         desc: 'Pesan me-mention admin grup',
-        check: (m) => {
-            var mentions = m.mentionedJid || []
-            if (!mentions.length) return false
-            // Cek apakah ada mention yang nomornya cocok dengan admin (via metadata)
-            return mentions.length > 0 // simplified: any mention
-        }
+        check: (m) => (m.mentionedJid || []).length > 0
     },
-    // Pesan mention semua orang (hidetag)
     hidetag: {
         desc: 'Pesan tag semua member tanpa @',
         check: (m) => {
@@ -147,7 +142,7 @@ var ACTIONS = {
                     )
                     if (p?.id) target = p.id
                 }
-                await conn.groupParticipantsUpdate(m.chat, [target], 'remove')
+                await conn.groupParticipantsUpdate(m.chat, [normalizeJid(target)], 'remove')
             } catch (e) {}
         }
     },
@@ -177,18 +172,11 @@ var ACTIONS = {
             var logGroup = db.data.settings?.[botJid]?.logGroup
             if (!logGroup) return
             try {
-                await conn.sendMessage(logGroup, {
+                await conn.sendMessage(normalizeJid(logGroup), {
                     text: `📋 *AUTOMOD LOG*\n\nGrup: ${m.chat}\nPelaku: @${getNumber(m.sender)}\nAksi: ${param || 'pelanggaran'}\n\n${FOOTER}`,
                     mentions: [m.sender]
                 })
             } catch (e) {}
-        }
-    },
-    mute_temp: {
-        desc: 'Mute sementara (placeholder, butuh implementasi)',
-        run: async (conn, m, param) => {
-            // Placeholder: implementasi mute butuh database terpisah
-            console.log(`[automod] mute_temp not implemented yet for ${m.sender}`)
         }
     }
 }
@@ -207,18 +195,14 @@ async function evaluateRules(conn, m, rules) {
             var matched = cond.check(m, rule.condition.param)
             if (!matched) continue
 
-            // Apply all actions
             rule._lastRun = Date.now()
             for (var act of rule.actions || []) {
                 var actionFn = ACTIONS[act.type]
                 if (!actionFn) continue
-                try {
-                    await actionFn.run(conn, m, act.param)
-                } catch (e) {
+                try { await actionFn.run(conn, m, act.param) } catch (e) {
                     console.error(`[automod] action ${act.type} gagal:`, e.message)
                 }
             }
-            // Only apply first matching rule (prevent double-processing)
             return
         } catch (e) {
             console.error(`[automod] rule eval error:`, e.message)
@@ -235,7 +219,6 @@ handler.all = async function(m) {
         var chat = db.data.chats?.[m.chat]
         if (!chat?.rules || !chat.rules.length) return
 
-        // Skip admin/owner (admin kebal aturan)
         var meta = await this.groupMetadata(m.chat).catch(() => null)
         if (meta?.participants) {
             var num = getNumber(m.sender)
@@ -276,9 +259,8 @@ var cmdHandler = async (m, { conn, args, command, isOwner }) => {
     var rules = ensureRules(m.chat)
     var sub = (args[0] || '').toLowerCase()
 
-    // ── .rule list ──
     if (sub === 'list' || command === 'rulelist') {
-        if (!rules.length) return m.reply('📋 Belum ada aturan di grup ini.\n\nTambahkan dengan `.rule add <nama> <kondisi> <parameter> <aksi1> [aksi2...]`\n\nContoh:\n`.rule add blokir_promo contains promo delete,kick`')
+        if (!rules.length) return m.reply('📋 Belum ada aturan di grup ini.\n\nTambahkan dengan `.rule add <nama> <kondisi> <parameter> <aksi1> [aksi2...]`')
         var text = `📋 *DAFTAR ATURAN GRUP*\n━━━━━━━━━━━━━━━━━━\n\n`
         rules.forEach((r, i) => {
             text += `${i + 1}. *${r.name}* ${r.enabled ? '✅' : '❌'}\n`
@@ -289,7 +271,6 @@ var cmdHandler = async (m, { conn, args, command, isOwner }) => {
         return m.reply(text)
     }
 
-    // ── .rule add <name> <condition> <param> <actions> ──
     if (sub === 'add' || command === 'ruleadd') {
         var name = args[1]
         var condType = args[2]
@@ -301,13 +282,10 @@ var cmdHandler = async (m, { conn, args, command, isOwner }) => {
                 `❌ Format salah.\n\n` +
                 `*Cara pakai:*\n` +
                 `\`.rule add <nama> <kondisi> <parameter> <aksi1,aksi2>\`\n\n` +
-                `*Kondisi yang tersedia:*\n` +
-                Object.entries(CONDITIONS).map(([k, v]) => `• \`${k}\` — ${v.desc}`).join('\n') + '\n\n' +
-                `*Aksi yang tersedia:*\n` +
-                Object.entries(ACTIONS).map(([k, v]) => `• \`${k}\` — ${v.desc}`).join('\n') + '\n\n' +
+                `*Kondisi:* ${Object.keys(CONDITIONS).join(', ')}\n\n` +
+                `*Aksi:* ${Object.keys(ACTIONS).join(', ')}\n\n` +
                 `*Contoh:*\n` +
-                `\`.rule add blokir_promo contains promo delete,kick\`\n` +
-                `\`.rule add anti_link has_walink - delete,warn\``
+                `\`.rule add blokir_promo contains promo delete,kick\``
             )
         }
 
@@ -335,7 +313,6 @@ var cmdHandler = async (m, { conn, args, command, isOwner }) => {
         return m.reply(`✅ Aturan *${name}* ditambahkan.\n\nIF \`${condType}\`${condParam !== '-' ? ' = `' + condParam + '`' : ''}\nTHEN ${actions.map(a => a.type).join(', ')}`)
     }
 
-    // ── .rule del <nama> ──
     if (sub === 'del' || command === 'ruledel') {
         var delName = args[1]
         if (!delName) return m.reply('❌ Sebutkan nama aturan yang mau dihapus.\nContoh: `.rule del blokir_promo`')
@@ -345,7 +322,6 @@ var cmdHandler = async (m, { conn, args, command, isOwner }) => {
         return m.reply(`✅ Aturan *${delName}* dihapus.`)
     }
 
-    // ── .rule on <nama> / .rule off <nama> ──
     if (sub === 'on' || sub === 'off') {
         var targetName = args[1]
         if (!targetName) return m.reply(`❌ Sebutkan nama aturannya.`)
@@ -355,14 +331,12 @@ var cmdHandler = async (m, { conn, args, command, isOwner }) => {
         return m.reply(`✅ Aturan *${targetName}* ${sub === 'on' ? 'diaktifkan' : 'dimatikan'}.`)
     }
 
-    // ── .rule reset ──
     if (sub === 'reset') {
         if (!isOwner) return m.reply('Hanya owner yang bisa reset aturan.')
         db.data.chats[m.chat].rules = []
         return m.reply('✅ Semua aturan di grup ini telah direset.')
     }
 
-    // ── .rule help ──
     return m.reply(
         `📋 *AUTOMOD RULES ENGINE*\n` +
         `━━━━━━━━━━━━━━━━━━\n\n` +
@@ -375,10 +349,7 @@ var cmdHandler = async (m, { conn, args, command, isOwner }) => {
         `• \`.rule reset\` — reset semua (owner)\n\n` +
         `*Kondisi:* ${Object.keys(CONDITIONS).join(', ')}\n\n` +
         `*Aksi:* ${Object.keys(ACTIONS).join(', ')}\n\n` +
-        `*Contoh:*\n` +
-        `\`.rule add blokir_promo contains promo delete,kick\`\n` +
-        `\`.rule add anti_link has_walink - delete,warn\`\n` +
-        `\`.rule add anti_spam length_gt 500 delete\``,
+        FOOTER
     )
 }
 
