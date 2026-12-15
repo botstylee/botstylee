@@ -19,7 +19,7 @@ var handler = async (m, {
     if (!db.data.settings[botJid]) db.data.settings[botJid] = {}
     var bot = db.data.settings[botJid]
 
-    // ── Normalisasi JID (buang device part) ──
+    // ── Normalisasi JID ──
     function norm(jid) {
         if (!jid) return ''
         var s = String(jid)
@@ -70,14 +70,14 @@ var handler = async (m, {
         else delete chat[key + '_enabledBy']
     }
 
-    // Helper untuk fitur yang bisa di-enable/disable bebas oleh admin grup
+    // Toggle biasa: admin grup bisa enable/disable bebas
     var toggle = (key, label = key) => {
         requireGroupAdmin()
         if (chat[key] === isEnable) throw `${label} sudah ${isEnable ? 'aktif' : 'mati'}`
         setFlag(key)
     }
 
-    // Helper untuk fitur keamanan: hanya owner yang bisa mematikan
+    // Toggle keamanan: hanya owner yang bisa mematikan
     var toggleOwnerOnly = (key, label = key) => {
         requireGroupAdmin()
         if (!isEnable && !isOwner) throw 'Hanya owner yang bisa mematikan fitur ini'
@@ -85,7 +85,7 @@ var handler = async (m, {
         setFlag(key)
     }
 
-    // Helper untuk fitur global bot (khusus rownowner)
+    // Toggle global bot (khusus rownowner)
     var toggleGlobal = (key, label = key) => {
         if (!isROwner) { global.dfail('rowner', m, conn); throw false }
         var current = key === 'public' ? !bot.self : bot[key]
@@ -100,6 +100,10 @@ var handler = async (m, {
         // ══════════ GRUP UMUM ══════════
         case 'welcome':
             toggle('welcome'); break
+
+        case 'welcomeintro':
+        case 'welcome-intro':
+            toggle('welcomeIntro', 'welcomeIntro'); break
 
         case 'simi':
         case 'simsimi':
@@ -129,6 +133,9 @@ var handler = async (m, {
             toggle('reminder'); break
 
         // ══════════ KEAMANAN GRUP ══════════
+        case 'guardian':
+            toggle('guardian'); break
+
         case 'antilink':
             toggleOwnerOnly('antiLink'); break
 
@@ -202,6 +209,7 @@ var handler = async (m, {
 │
 ├─ *Grup Umum:*
 │  ◦ welcome
+│  ◦ welcomeintro
 │  ◦ simi
 │  ◦ game
 │  ◦ autoclose
@@ -212,6 +220,7 @@ var handler = async (m, {
 │  ◦ reminder
 │
 ├─ *Keamanan Grup:*
+│  ◦ guardian
 │  ◦ antilink
 │  ◦ antifakeadmin
 │  ◦ antiflood
@@ -239,7 +248,7 @@ var handler = async (m, {
 ╰────────────⬣
 
 *Contoh:*
-▸ ${usedPrefix}enable autoclose
+▸ ${usedPrefix}enable welcomeintro
 ▸ ${usedPrefix}disable antilink
 `.trim())
     }
