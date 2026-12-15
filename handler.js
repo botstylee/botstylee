@@ -235,44 +235,90 @@ export async function handler(chatUpdate) {
             }
 
             var chat = db.data.chats[m.chat]
-            if (typeof chat !== 'object') db.data.chats[m.chat] = {}
-            if (chat) {
-                if (!('isBanned' in chat)) chat.isBanned = false
-                if (!('stiker' in chat)) chat.stiker = false
-                if (!('simi' in chat)) chat.simi = false
-                if (!('welcome' in chat)) chat.welcome = false
-                if (!('detect' in chat)) chat.detect = false
-                if (!('sWelcome' in chat)) chat.sWelcome = ''
-                if (!('sBye' in chat)) chat.sBye = ''
-                if (!('sPromote' in chat)) chat.sPromote = ''
-                if (!('sDemote' in chat)) chat.sDemote = ''
-                if (!('delete' in chat)) chat.delete = true
-                if (!('autoClose' in chat)) chat.autoClose = false
-                if (!('antiLink' in chat)) chat.antiLink = false
-                if (!('antiSwGrup' in chat)) chat.antiSwGrup = false
-                if (!('antiFlood' in chat)) chat.antiFlood = false
-                if (!('antiMedia' in chat)) chat.antiMedia = false
-                if (!('antiTagSW' in chat)) chat.antiTagSW = false
-                if (!('antiKudeta' in chat)) chat.antiKudeta = false
-                if (!('antiHidetag' in chat)) chat.antiHidetag = false
-                if (!('antiFakeAdmin' in chat)) chat.antiFakeAdmin = false
-                if (!('antiPhishing' in chat)) chat.antiPhishing = false
-                if (!('antiVirus' in chat)) chat.antiVirus = false
-                if (!('antiVirusLink' in chat)) chat.antiVirusLink = false
-                if (!('antiSpamCall' in chat)) chat.antiSpamCall = false
-                if (!('antiForceClose' in chat)) chat.antiForceClose = false
-                if (!('antiMetaAI' in chat)) chat.antiMetaAI = false
-                if (!('viewonce' in chat)) chat.viewonce = false
-                if (!('antiToxic' in chat)) chat.antiToxic = false
-                if (!('reminder' in chat)) chat.reminder = false
-                if (!('nofirtex' in chat)) chat.nofirtext = false
-                if (!('groupexpired' in chat)) chat.groupexpired = false
-                if (!('game' in chat)) chat.game = false
-                if (!chat.groupexpired) { if (!isNumber(chat.expired)) chat.expired = 0 }
-            } else {
-                db.data.chats[m.chat] = { isBanned: false, stiker: false, simi: false, welcome: false, detect: false, sWelcome: '', sBye: '', sPromote: '', sDemote: '', delete: true, autoclose: false, antiLink: false, antiSwGrup: false, antiFlood: false, antiMedia: false, antiTagSW: false, antiKudeta: false, antiHidetag: false, antiFakeAdmin: false, antiPhishing: false, antiVirus: false, antiVirusLink: false, antiSpamCall: false, antiForceClose: false, antiMetaAI: false, viewonce: false, antiToxic: false, reminder: false, nofirtex: false, groupexpired: false, expired: 0, game: false }
-            }
-
+if (typeof chat !== 'object') db.data.chats[m.chat] = {}
+if (chat) {
+    if (!('isBanned' in chat)) chat.isBanned = false
+    if (!('stiker' in chat)) chat.stiker = false
+    if (!('simi' in chat)) chat.simi = false
+    if (!('welcome' in chat)) chat.welcome = false
+    if (!('welcomeIntro' in chat)) chat.welcomeIntro = false
+    if (!('detect' in chat)) chat.detect = false
+    if (!('sWelcome' in chat)) chat.sWelcome = ''
+    if (!('sBye' in chat)) chat.sBye = ''
+    if (!('sPromote' in chat)) chat.sPromote = ''
+    if (!('sDemote' in chat)) chat.sDemote = ''
+    if (!('sDesc' in chat)) chat.sDesc = ''
+    if (!('sSubject' in chat)) chat.sSubject = ''
+    if (!('sIcon' in chat)) chat.sIcon = ''
+    if (!('sRevoke' in chat)) chat.sRevoke = ''
+    if (!('delete' in chat)) chat.delete = true
+    if (!('autoClose' in chat)) chat.autoClose = false
+    if (!('game' in chat)) chat.game = false
+    if (!('viewonce' in chat)) chat.viewonce = false
+    if (!('reminder' in chat)) chat.reminder = false
+    if (!('nofirtex' in chat)) chat.nofirtext = false
+    if (!('guardian' in chat)) chat.guardian = false
+    if (!('antiLink' in chat)) chat.antiLink = false
+    if (!('antiSwGrup' in chat)) chat.antiSwGrup = false
+    if (!('antiFlood' in chat)) chat.antiFlood = false
+    if (!('antiMedia' in chat)) chat.antiMedia = false
+    if (!('antiTagSW' in chat)) chat.antiTagSW = false
+    if (!('antiKudeta' in chat)) chat.antiKudeta = false
+    if (!('antiHidetag' in chat)) chat.antiHidetag = false
+    if (!('antiFakeAdmin' in chat)) chat.antiFakeAdmin = false
+    if (!('antiPhishing' in chat)) chat.antiPhishing = false
+    if (!('antiVirus' in chat)) chat.antiVirus = false
+    if (!('antiVirusLink' in chat)) chat.antiVirusLink = false
+    if (!('antiSpamCall' in chat)) chat.antiSpamCall = false
+    if (!('antiForceClose' in chat)) chat.antiForceClose = false
+    if (!('antiMetaAI' in chat)) chat.antiMetaAI = false
+    if (!('antiToxic' in chat)) chat.antiToxic = false
+    if (!('antiSpam' in chat)) chat.antiSpam = false
+    if (!('groupexpired' in chat)) chat.groupexpired = false
+    if (!chat.groupexpired && !isNumber(chat.expired)) chat.expired = 0
+} else {
+    db.data.chats[m.chat] = {
+        isBanned: false,
+        stiker: false,
+        simi: false,
+        welcome: false,
+        welcomeIntro: false,
+        detect: false,
+        sWelcome: '',
+        sBye: '',
+        sPromote: '',
+        sDemote: '',
+        sDesc: '',
+        sSubject: '',
+        sIcon: '',
+        sRevoke: '',
+        delete: true,
+        autoClose: false,
+        game: false,
+        viewonce: false,
+        reminder: false,
+        nofirtex: false,
+        guardian: false,
+        antiLink: false,
+        antiSwGrup: false,
+        antiFlood: false,
+        antiMedia: false,
+        antiTagSW: false,
+        antiKudeta: false,
+        antiHidetag: false,
+        antiFakeAdmin: false,
+        antiPhishing: false,
+        antiVirus: false,
+        antiVirusLink: false,
+        antiSpamCall: false,
+        antiForceClose: false,
+        antiMetaAI: false,
+        antiToxic: false,
+        antiSpam: false,
+        groupexpired: false,
+        expired: 0
+    }
+}
             var settings = db.data.settings[this.user.jid]
             if (typeof settings !== 'object') db.data.settings[this.user.jid] = {}
             if (settings) {
