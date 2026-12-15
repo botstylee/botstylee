@@ -25,6 +25,19 @@ function getNumber(jid) {
     return String(jid).split('@')[0].split(':')[0].replace(/\D/g, '')
 }
 
+// ✅ Normalisasi JID — cegah error jidDecode
+function normalizeJid(target) {
+    if (!target || typeof target !== 'string') return target
+    if (target.includes(':') && target.includes('@')) {
+        var parts = target.split('@')
+        target = parts[0].split(':')[0] + '@' + parts[1]
+    }
+    if (target.includes('@')) return target
+    var digits = target.replace(/\D/g, '')
+    if (digits.length < 5) return target
+    return digits + '@s.whatsapp.net'
+}
+
 function isIntroMessage(text) {
     if (!text || text.length < CONFIG.minIntroLength) return false
     var lower = text.toLowerCase()
@@ -50,7 +63,8 @@ function isIntroMessage(text) {
 
 async function sendWelcomeBatch(conn, chatId, entries) {
     try {
-        var meta = await conn.groupMetadata(chatId).catch(() => null)
+        var targetChat = normalizeJid(chatId)
+        var meta = await conn.groupMetadata(targetChat).catch(() => null)
         var groupName = meta?.subject || 'grup ini'
 
         var memberNames = []
@@ -124,12 +138,12 @@ ${FOOTER}`
             quotedMsg = lastEntry.message
         }
 
-        await conn.sendMessage(chatId, {
+        await conn.sendMessage(targetChat, {
             text: welcomeText,
             mentions: mentions
         }, quotedMsg ? { quoted: quotedMsg } : {})
 
-        console.log(`[welcome-intro] ✅ Sambutan dikirim untuk ${totalNew} member baru di ${chatId}`)
+        console.log(`[welcome-intro] ✅ Sambutan dikirim untuk ${totalNew} member baru di ${targetChat}`)
     } catch (e) {
         console.error('[welcome-intro] Gagal kirim sambutan:', e?.message || e)
     }
@@ -151,7 +165,6 @@ handler.all = async function(m) {
         if (!m.chat || !String(m.chat).endsWith('@g.us')) return
         if (!m.text || typeof m.text !== 'string') return
 
-        // ✅ Cek flag chat.welcomeIntro (di-set via .enable welcomeintro)
         var chat = db.data.chats?.[m.chat] || {}
         if (chat.welcomeIntro !== true && chat.welcomeIntro !== 'true') return
         if (chat.isBanned) return
@@ -189,7 +202,6 @@ handler.all = async function(m) {
     }
 }
 
-// ── Command hanya untuk info status & timeout ──
 var cmdHandler = async (m, { conn, args, command, usedPrefix }) => {
     if (!m.isGroup) return global.dfail('group', m, conn)
 
