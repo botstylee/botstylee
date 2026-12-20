@@ -30,11 +30,20 @@ serialize()
 
 Object.assign(global, { ...Helper, timestamp: { start: Date.now() } })
 
-// ✅ PERBAIKAN: tunggu conn siap, baru akses logger
-global.conn = await Connection.conn
+// ✅ PERBAIKAN: guard global.conn
+try {
+    global.conn = await Connection.conn
+    if (!global.conn) {
+        console.error('❌ Gagal connect ke WhatsApp. Cek QR atau koneksi.')
+        process.exit(1)
+    }
+} catch (e) {
+    console.error('❌ Error saat connect:', e?.message || e)
+    process.exit(1)
+}
+
 global.store = Connection.store
 
-// ✅ Baru load plugins setelah conn terdefinisi
 loadPluginFiles(pluginFolder, pluginFilter, {
     logger: global.conn?.logger || console,
     recursiveRead: true
@@ -50,7 +59,9 @@ async function expired() {
             users.banned = false; users.banexpired = 0
         }
         if (users.premium && Date.now() >= users.expired) {
-            global.conn.reply(jid, `hai\nmasa premium kamu sudah habis.\njika ingin memperpanjang silahkan chat owner.\nterima kasih :)\nowner: @${global.nomorown}`, null, { mentions: [global.nomorown + '@s.whatsapp.net'] })
+            try {
+                global.conn?.reply?.(jid, `hai\nmasa premium kamu sudah habis.\njika ingin memperpanjang silahkan chat owner.\nterima kasih :)\nowner: @${global.nomorown}`, null, { mentions: [global.nomorown + '@s.whatsapp.net'] })
+            } catch (e) {}
             users.premium = false; users.expired = 0; users.tokenpremium = 0; users.tokenfree = 0
         }
     }
@@ -76,7 +87,9 @@ if (!opts['test']) {
             db.data ? db.write() : Promise.resolve(),
             (opts['autocleartmp'] || opts['cleartmp']) ? clearTmp() : Promise.resolve()
         ])
-        Connection.store.writeToFile(Connection.storeFile)
+        if (Connection.store && Connection.storeFile) {
+            try { Connection.store.writeToFile(Connection.storeFile) } catch (e) {}
+        }
     }, 60 * 1000)
 }
 
