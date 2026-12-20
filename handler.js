@@ -24,6 +24,23 @@ function toPnJid(jid, key = {}) {
     return jid
 }
 
+function getNumber(jid) {
+    if (!jid) return ''
+    return String(jid).split('@')[0].split(':')[0].replace(/\D/g, '')
+}
+
+function normalizeJid(target) {
+    if (!target || typeof target !== 'string') return target
+    if (target.includes(':') && target.includes('@')) {
+        var parts = target.split('@')
+        target = parts[0].split(':')[0] + '@' + parts[1]
+    }
+    if (target.includes('@')) return target
+    var digits = target.replace(/\D/g, '')
+    if (digits.length < 5) return target
+    return digits + '@s.whatsapp.net'
+}
+
 export async function handler(chatUpdate) {
     this.msgqueque = this.msgqueque || new Queque()
     if (!chatUpdate) return
@@ -34,9 +51,9 @@ export async function handler(chatUpdate) {
     // ══════════ CEK SUSPEND GRUP ══════════
     if (m.key?.remoteJid?.endsWith('@g.us') && db.data?.chats?.[m.key.remoteJid]?.suspended) {
         var _suspRaw = m.key?.participant || m.key?.participantAlt || m.key?.remoteJidAlt || m.key?.remoteJid || ''
-        var _suspNorm = String(_suspRaw).split('@')[0].split(':')[0]
+        var _suspNorm = getNumber(_suspRaw)
         var _ownerNums = (global.owner || []).map(o => String(Array.isArray(o) ? o[0] : o).replace(/\D/g, ''))
-        var _botNum = String(this.user?.id || this.user?.jid || '').split('@')[0].split(':')[0]
+        var _botNum = getNumber(this.user?.id || this.user?.jid || '')
         var _isOwnerInSuspended = _ownerNums.includes(_suspNorm) || _suspNorm === _botNum
         if (!_isOwnerInSuspended) return
     }
@@ -47,7 +64,6 @@ export async function handler(chatUpdate) {
         m.exp = 0
         m.limit = false
 
-        // ✅ PERBAIKAN: JANGAN assign m.sender (getter). Gunakan variabel lokal.
         const senderPn = toPnJid(m.sender, m.key)
         const chatPn = toPnJid(m.chat, m.key)
 
@@ -235,98 +251,77 @@ export async function handler(chatUpdate) {
             }
 
             var chat = db.data.chats[m.chat]
-if (typeof chat !== 'object') db.data.chats[m.chat] = {}
-if (chat) {
-    if (!('isBanned' in chat)) chat.isBanned = false
-    if (!('stiker' in chat)) chat.stiker = false
-    if (!('simi' in chat)) chat.simi = false
-    if (!('welcome' in chat)) chat.welcome = false
-    if (!('welcomeIntro' in chat)) chat.welcomeIntro = false
-    if (!('detect' in chat)) chat.detect = false
-    if (!('sWelcome' in chat)) chat.sWelcome = ''
-    if (!('sBye' in chat)) chat.sBye = ''
-    if (!('sPromote' in chat)) chat.sPromote = ''
-    if (!('sDemote' in chat)) chat.sDemote = ''
-    if (!('sDesc' in chat)) chat.sDesc = ''
-    if (!('sSubject' in chat)) chat.sSubject = ''
-    if (!('sIcon' in chat)) chat.sIcon = ''
-    if (!('sRevoke' in chat)) chat.sRevoke = ''
-    if (!('delete' in chat)) chat.delete = true
-    if (!('autoClose' in chat)) chat.autoClose = false
-    if (!('game' in chat)) chat.game = false
-    if (!('viewonce' in chat)) chat.viewonce = false
-    if (!('reminder' in chat)) chat.reminder = false
-    if (!('nofirtex' in chat)) chat.nofirtext = false
-    if (!('guardian' in chat)) chat.guardian = false
-    if (!('antiLink' in chat)) chat.antiLink = false
-    if (!('antiSwGrup' in chat)) chat.antiSwGrup = false
-    if (!('antiFlood' in chat)) chat.antiFlood = false
-    if (!('antiMedia' in chat)) chat.antiMedia = false
-    if (!('antiTagSW' in chat)) chat.antiTagSW = false
-    if (!('antiKudeta' in chat)) chat.antiKudeta = false
-    if (!('antiHidetag' in chat)) chat.antiHidetag = false
-    if (!('antiFakeAdmin' in chat)) chat.antiFakeAdmin = false
-    if (!('antiPhishing' in chat)) chat.antiPhishing = false
-    if (!('antiVirus' in chat)) chat.antiVirus = false
-    if (!('antiVirusLink' in chat)) chat.antiVirusLink = false
-    if (!('antiSpamCall' in chat)) chat.antiSpamCall = false
-    if (!('antiForceClose' in chat)) chat.antiForceClose = false
-    if (!('antiMetaAI' in chat)) chat.antiMetaAI = false
-    if (!('antiToxic' in chat)) chat.antiToxic = false
-    if (!('antiSpam' in chat)) chat.antiSpam = false
-    if (!('groupexpired' in chat)) chat.groupexpired = false
-    if (!chat.groupexpired && !isNumber(chat.expired)) chat.expired = 0
-} else {
-    db.data.chats[m.chat] = {
-        isBanned: false,
-        stiker: false,
-        simi: false,
-        welcome: false,
-        welcomeIntro: false,
-        detect: false,
-        sWelcome: '',
-        sBye: '',
-        sPromote: '',
-        sDemote: '',
-        sDesc: '',
-        sSubject: '',
-        sIcon: '',
-        sRevoke: '',
-        delete: true,
-        autoClose: false,
-        game: false,
-        viewonce: false,
-        reminder: false,
-        nofirtex: false,
-        guardian: false,
-        antiLink: false,
-        antiSwGrup: false,
-        antiFlood: false,
-        antiMedia: false,
-        antiTagSW: false,
-        antiKudeta: false,
-        antiHidetag: false,
-        antiFakeAdmin: false,
-        antiPhishing: false,
-        antiVirus: false,
-        antiVirusLink: false,
-        antiSpamCall: false,
-        antiForceClose: false,
-        antiMetaAI: false,
-        antiToxic: false,
-        antiSpam: false,
-        groupexpired: false,
-        expired: 0
-    }
-}
-            var settings = db.data.settings[this.user.jid]
-            if (typeof settings !== 'object') db.data.settings[this.user.jid] = {}
-            if (settings) {
-                if (!('self' in settings)) settings.self = false
-                if (!('autoread' in settings)) settings.autoread = false
-                if (!('restrict' in settings)) settings.restrict = false
-                if (!('pconly' in settings)) settings.pconly = false
-            } else db.data.settings[this.user.jid] = { self: false, autoread: false, restrict: false, pconly: false }
+            if (typeof chat !== 'object') db.data.chats[m.chat] = {}
+            if (chat) {
+                if (!('isBanned' in chat)) chat.isBanned = false
+                if (!('stiker' in chat)) chat.stiker = false
+                if (!('simi' in chat)) chat.simi = false
+                if (!('welcome' in chat)) chat.welcome = false
+                if (!('welcomeIntro' in chat)) chat.welcomeIntro = false
+                if (!('welcomeIntroTimeout' in chat)) chat.welcomeIntroTimeout = 0
+                if (!('detect' in chat)) chat.detect = false
+                if (!('sWelcome' in chat)) chat.sWelcome = ''
+                if (!('sBye' in chat)) chat.sBye = ''
+                if (!('sPromote' in chat)) chat.sPromote = ''
+                if (!('sDemote' in chat)) chat.sDemote = ''
+                if (!('sDesc' in chat)) chat.sDesc = ''
+                if (!('sSubject' in chat)) chat.sSubject = ''
+                if (!('sIcon' in chat)) chat.sIcon = ''
+                if (!('sRevoke' in chat)) chat.sRevoke = ''
+                if (!('delete' in chat)) chat.delete = true
+                if (!('autoClose' in chat)) chat.autoClose = false
+                if (!('game' in chat)) chat.game = false
+                if (!('viewonce' in chat)) chat.viewonce = false
+                if (!('reminder' in chat)) chat.reminder = false
+                if (!('nofirtex' in chat)) chat.nofirtext = false
+                if (!('guardian' in chat)) chat.guardian = false
+                if (!('antiLink' in chat)) chat.antiLink = false
+                if (!('antiSwGrup' in chat)) chat.antiSwGrup = false
+                if (!('antiFlood' in chat)) chat.antiFlood = false
+                if (!('antiMedia' in chat)) chat.antiMedia = false
+                if (!('antiTagSW' in chat)) chat.antiTagSW = false
+                if (!('antiKudeta' in chat)) chat.antiKudeta = false
+                if (!('antiHidetag' in chat)) chat.antiHidetag = false
+                if (!('antiFakeAdmin' in chat)) chat.antiFakeAdmin = false
+                if (!('antiPhishing' in chat)) chat.antiPhishing = false
+                if (!('antiVirus' in chat)) chat.antiVirus = false
+                if (!('antiVirusLink' in chat)) chat.antiVirusLink = false
+                if (!('antiSpamCall' in chat)) chat.antiSpamCall = false
+                if (!('antiForceClose' in chat)) chat.antiForceClose = false
+                if (!('antiMetaAI' in chat)) chat.antiMetaAI = false
+                if (!('antiToxic' in chat)) chat.antiToxic = false
+                if (!('antiSpam' in chat)) chat.antiSpam = false
+                if (!('groupexpired' in chat)) chat.groupexpired = false
+                if (!chat.groupexpired && !isNumber(chat.expired)) chat.expired = 0
+            } else {
+                db.data.chats[m.chat] = {
+                    isBanned: false, stiker: false, simi: false, welcome: false,
+                    welcomeIntro: false, welcomeIntroTimeout: 0, detect: false,
+                    sWelcome: '', sBye: '', sPromote: '', sDemote: '',
+                    sDesc: '', sSubject: '', sIcon: '', sRevoke: '',
+                    delete: true, autoClose: false, game: false, viewonce: false,
+                    reminder: false, nofirtex: false, guardian: false,
+                    antiLink: false, antiSwGrup: false, antiFlood: false,
+                    antiMedia: false, antiTagSW: false, antiKudeta: false,
+                    antiHidetag: false, antiFakeAdmin: false, antiPhishing: false,
+                    antiVirus: false, antiVirusLink: false, antiSpamCall: false,
+                    antiForceClose: false, antiMetaAI: false, antiToxic: false,
+                    antiSpam: false, groupexpired: false, expired: 0
+                }
+            }
+
+            // ✅ PERBAIKAN: guard this.user
+            var botJid = this.user?.jid || this.user?.id || ''
+            if (botJid) {
+                var settings = db.data.settings[botJid]
+                if (typeof settings !== 'object') db.data.settings[botJid] = {}
+                if (settings) {
+                    if (!('self' in settings)) settings.self = false
+                    if (!('autoread' in settings)) settings.autoread = false
+                    if (!('restrict' in settings)) settings.restrict = false
+                    if (!('pconly' in settings)) settings.pconly = false
+                } else db.data.settings[botJid] = { self: false, autoread: false, restrict: false, pconly: false }
+            }
         } catch (e) { console.error({ db: e }) }
 
         if (opts['nyimak']) return
@@ -337,12 +332,13 @@ if (chat) {
         if (m.chat == 'status@broadcast') return
         if (typeof m.text !== 'string') m.text = ''
 
-        // ✅ isROwner pakai senderPn (variabel lokal, bukan m.sender)
+        // ✅ PERBAIKAN: guard this.user
+        var botJid2 = this.user?.jid || this.user?.id || ''
         var ownerPnList = global.owner.map(([number]) => number?.replace(/[^0-9]/g, '') + '@s.whatsapp.net')
-        var botPn = this.decodeJid(this.user.id) || this.user.jid
+        var botPn = botJid2 ? this.decodeJid(botJid2) : ''
         var isROwner = [botPn, ...ownerPnList].map(v => v?.replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(senderPn)
         var isOwner = isROwner || m.fromMe
-        var settinge = db.data.settings[this.user.jid]
+        var settinge = db.data.settings[botJid2] || {}
         if (!isOwner && settinge.self) return
         var isMods = isOwner || global.mods.map(v => v.replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(senderPn)
         var isPrems = isROwner || global.prems.map(v => v.replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(senderPn) || db.data.users[m.sender].premium
@@ -361,13 +357,13 @@ if (chat) {
         var groupMetadata = (m.isGroup ? await Connection.store.fetchGroupMetadata(m.chat, this.groupMetadata) : {}) || {}
         var participants = (m.isGroup ? groupMetadata.participants : []) || []
         var user = (m.isGroup ? participants.find(u => this.decodeJid(u.id) === m.sender) : {}) || {}
-        var bot = (m.isGroup ? participants.find(u => this.decodeJid(u.id) == (this.user.jid || this.user.id)) : {}) || {}
+        var bot = (m.isGroup ? participants.find(u => this.decodeJid(u.id) == botJid2) : {}) || {}
         var isRAdmin = user?.admin == 'superadmin' || false
         var isAdmin = isRAdmin || user?.admin == 'admin' || false
         var isBotAdmin = bot?.admin || false
         var enable = db.data.chats[m.chat]
         var stp = m.messageStubType ? WAMessageStubType[m.messageStubType] : ''
-        var settinges = db.data.settings[this.user.jid]
+        var settinges = db.data.settings[botJid2] || {}
 
         if (settinges.restrict && enable.nofirtek && !m.fromMe && m.isGroup && isBotAdmin) {
             if (!m.fromMe && m.text.match(/(৭৭৭|๒๒๒|؋.ᄻ.ྜྷ.ᇸ.ྙ|๖ۣۜy๖ۣۜF๖ۣۜr๖|๑๑๑|৭৭৭৭৭৭৭৭|๑๑๑๑๑๑๑๑|ผิดุท้่เึางืผิดุท้่เึางื|๒๒๒๒๒๒๒๒|ผิดุท้่เึางืผิดุท้่เึางื)/gi) && m.text.length >= 66255 || stp == "OVERSIZED") {
@@ -412,7 +408,7 @@ if (chat) {
                     }
                 }
             }
-            var strict = db.data.settings[this.user.jid].restrict
+            var strict = db.data.settings[botJid2]?.restrict || false
             if (!strict) {
                 db.data.chats[m.chat].antiToxic = false
                 db.data.chats[m.chat].antiLink = false
@@ -441,10 +437,10 @@ if (chat) {
                     typeof plugin.command === 'string' ? plugin.command === command : false
                 if (!isAccept) continue
                 m.plugin = name
-                if (m.chat in db.data.chats || m.sender in db.data.users || this.user.jid in db.data.settings) {
+                if (m.chat in db.data.chats || m.sender in db.data.users || botJid2 in db.data.settings) {
                     var chat = db.data.chats[m.chat]
                     var user = db.data.users[m.sender]
-                    var settings = db.data.settings[this.user.jid]
+                    var settings = db.data.settings[botJid2]
                     if (!['owner-unbanchat.cjs', 'group-info.cjs', 'owner-exec.cjs', 'owner-exec2.cjs', 'tool-devare.cjs', 'info-runtime.cjs', 'exp-ceksn.cjs', 'exp-daftar.cjs', 'exp-my.cjs', 'exp-unreg.cjs', 'group-link.cjs', 'enable.cjs', 'user-profile.cjs'].includes(name) && chat?.isBanned) return
                     if (!['owner-unbanuser.cjs', 'user-profile.cjs', 'info-runtime.cjs'].includes(name) && user?.banned) return
                     if (!['owner-unbanchat.cjs', 'user-profile.cjs', 'info-runtime.cjs', 'group-info.cjs', 'enable.cjs', 'owner-exec.cjs', 'owner-exec2.cjs'].includes(name) && settings?.pconly && m.isGroup && !isOwner) return
@@ -526,7 +522,7 @@ if (chat) {
 }
 
 export async function participantsUpdate({ id, participants, action }) {
-    var settinge = db.data.settings[this.user.jid]
+    var settinge = db.data.settings[this.user?.jid || this.user?.id] || {}
     if (settinge.self) return
     if (this.isInit) return
     if (db.data == null) await loadDatabase()
@@ -537,10 +533,11 @@ export async function participantsUpdate({ id, participants, action }) {
             if (chat.welcome) {
                 var groupMetadata = await Connection.store.fetchGroupMetadata(id, this.groupMetadata)
                 for (var user of participants) {
+                    var realUser = normalizeJid(user)
                     var pp = './src/avatar_contact.png'
-                    try { pp = await this.profilePictureUrl(user, 'image') } catch (e) {} finally {
-                        text = (action === 'add' ? (chat.sWelcome || this.welcome || Connection.conn.welcome || 'Welcome, @user!').replace('@subject', await this.getName(id)).replace('@desc', groupMetadata.desc?.toString() || 'unknow') : (chat.sBye || this.bye || Connection.conn.bye || 'Bye, @user!')).replace('@user', '@' + user.split('@')[0])
-                        this.sendFile(id, pp, 'pp.jpg', text, null, false, { mentions: [user] })
+                    try { pp = await this.profilePictureUrl(realUser, 'image') } catch (e) {} finally {
+                        text = (action === 'add' ? (chat.sWelcome || this.welcome || Connection.conn.welcome || 'Welcome, @user!').replace('@subject', await this.getName(id)).replace('@desc', groupMetadata.desc?.toString() || 'unknow') : (chat.sBye || this.bye || Connection.conn.bye || 'Bye, @user!')).replace('@user', '@' + getNumber(realUser))
+                        this.sendFile(id, pp, 'pp.jpg', text, null, false, { mentions: [realUser] })
                     }
                 }
             }
@@ -548,17 +545,17 @@ export async function participantsUpdate({ id, participants, action }) {
         case 'promote': text = (chat.sPromote || this.spromote || Connection.conn.spromote || '@user ```is now Admin```')
         case 'demote':
             if (!text) text = (chat.sDemote || this.sdemote || Connection.conn.sdemote || '@user ```is no longer Admin```')
-            text = text.replace('@user', '@' + participants[0].split('@')[0])
+            text = text.replace('@user', '@' + getNumber(participants[0]))
             if (chat.detect) this.sendMessage(id, { text, mentions: this.parseMention(text) })
             break
     }
 }
 
 export async function groupsUpdate(groupsUpdate) {
-    var settinge = db.data.settings[this.user.jid]
+    var settinge = db.data.settings[this.user?.jid || this.user?.id] || {}
     if (settinge.self) return
     for (var groupUpdate of groupsUpdate) {
-        var id = groupUpdate.id
+        var id = normalizeJid(groupUpdate.id)
         if (!id) continue
         var chats = db.data.chats[id], text = ''
         if (!chats?.detect) continue
@@ -586,7 +583,7 @@ export async function deleteUpdate(message) {
                 delete msg.message[mtype]
             }
             var participant = msg.participantAlt || msg.participant || msg.key.participantAlt || msg.key.participant || key.remoteJidAlt || key.remoteJid
-            await this.reply(chatJid, `Terdeteksi @${participant.split`@`[0]} telah menghapus pesan\nUntuk mematikan fitur ini, ketik\n*.enable delete*`.trim(), msg, { mentions: [participant] })
+            await this.reply(chatJid, `Terdeteksi @${getNumber(participant)} telah menghapus pesan\nUntuk mematikan fitur ini, ketik\n*.enable delete*`.trim(), msg, { mentions: [participant] })
             return await this.copyNForward(chatJid, msg).catch(e => console.log(e, msg))
         }))
         tasks.map(t => t.status === 'rejected' && console.error(t.reason))
