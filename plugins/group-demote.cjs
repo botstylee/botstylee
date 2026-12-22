@@ -1,97 +1,91 @@
-const jidUser = jid => (typeof jid === 'string' ? jid.split('@')[0].split(':')[0] : '')
+var handler = async (m, { conn, participants = [] }) => {
+    function norm(jid) {
+        if (!jid || typeof jid !== 'string') return ''
+        var at = jid.split('@')
+        if (at.length < 2) return jid
+        return at[0].split(':')[0] + '@' + at[1]
+    }
+    function getNumber(jid) {
+        if (!jid) return ''
+        return String(jid).split('@')[0].split(':')[0].replace(/\D/g, '')
+    }
+    function isAdmin(p) {
+        return p?.admin === 'admin' || p?.admin === 'superadmin'
+    }
+    function findParticipant(meta, jid) {
+        if (!jid || !meta?.participants) return null
+        var num = getNumber(jid)
+        return meta.participants.find(p =>
+            getNumber(p.id) === num ||
+            (p.lid && getNumber(p.lid) === num) ||
+            (p.phoneNumber && getNumber(p.phoneNumber) === num)
+        ) || null
+    }
 
-const normalizeJid = (conn, jid) => {
-	if (typeof jid !== 'string') return ''
-	try {
-		return conn.decodeJid?.(jid) || jid
-	} catch {
-		return jid
-	}
-}
+    var meta = await conn.groupMetadata(m.chat).catch(() => null)
+    if (!meta) return m.reply('❌ Gagal mengambil metadata grup.')
 
-const isAdmin = participant =>
-	participant?.admin === 'admin' || participant?.admin === 'superadmin'
+    var targets = [
+        ...new Set(
+            (Array.isArray(m.mentionedJid) ? m.mentionedJid : [])
+                .map(jid => norm(jid))
+                .filter(jid => jid.endsWith('@s.whatsapp.net') || jid.endsWith('@lid'))
+        )
+    ]
 
-const handler = async (m, { conn, participants = [] }) => {
-	// 1. Validasi: harus ada yang di-tag
-	const targets = [
-		...new Set(
-			(Array.isArray(m.mentionedJid) ? m.mentionedJid : [])
-				.map(jid => normalizeJid(conn, jid))
-				.filter(jid => jid.endsWith('@s.whatsapp.net') || jid.endsWith('@lid'))
-		)
-	]
+    if (!targets.length) {
+        return m.reply('*Format salah!*\n\nTag admin yang ingin diturunkan.\n\nContoh:\n*.demote @admin*')
+    }
 
-	if (!targets.length) {
-		return m.reply(
-			`*Format salah!*\n\nTag admin yang ingin diturunkan.\n\nContoh:\n*.demote @admin*`
-		)
-	}
+    var botJid = norm(conn.user?.jid || conn.user?.id || '')
+    var botNum = getNumber(botJid)
 
-	const botJid = normalizeJid(conn, conn.user?.jid || conn.user?.id || '')
-	const botUser = jidUser(botJid)
+    var botParticipant = findParticipant(meta, botJid)
+    if (!isAdmin(botParticipant)) {
+        return m.reply('*Bot bukan admin!* Jadikan bot admin terlebih dahulu.')
+    }
 
-	// 2. Cek bot admin
-	const botParticipant = participants.find(
-		item => jidUser(normalizeJid(conn, item?.id)) === botUser
-	)
-	if (!isAdmin(botParticipant)) {
-		return m.reply('*Bot bukan admin!* Jadikan bot admin terlebih dahulu.')
-	}
+    var results = []
+    var mentions = []
 
-	const results = []
-	const mentions = []
+    for (var target of targets) {
+        var participant = findParticipant(meta, target)
+        var displayJid = participant?.id || target
+        mentions.push(displayJid)
 
-	for (const target of targets) {
-		const participant = participants.find(
-			item => jidUser(normalizeJid(conn, item?.id)) === jidUser(target)
-		)
-		const displayJid = participant?.id || target
-		mentions.push(displayJid)
+        if (getNumber(target) === botNum) {
+            results.push(`@${getNumber(displayJid)} adalah akun bot dan tidak diproses.`)
+            continue
+        }
 
-		// 3. Cek target = bot sendiri
-		if (jidUser(target) === botUser) {
-			results.push(`@${jidUser(displayJid)} adalah akun bot dan tidak diproses.`)
-			continue
-		}
+        if (!participant) {
+            results.push(`@${getNumber(displayJid)} bukan anggota grup ini.`)
+            continue
+        }
 
-		// 4. Cek target anggota grup
-		if (!participant) {
-			results.push(`@${jidUser(displayJid)} bukan anggota grup ini.`)
-			continue
-		}
+        if (!isAdmin(participant)) {
+            results.push(`@${getNumber(displayJid)} bukan admin.`)
+            continue
+        }
 
-		// 5. Cek target admin
-		if (!isAdmin(participant)) {
-			results.push(`@${jidUser(displayJid)} bukan admin.`)
-			continue
-		}
+        try {
+            var targetJid = participant.id.endsWith('@lid')
+                ? (participant.phoneNumber || participant.id)
+                : participant.id
+            var response = await conn.groupParticipantsUpdate(m.chat, [targetJid], 'demote')
+            var item = Array.isArray(response) ? response[0] : null
+            if (item?.status && !['200', 200].includes(item.status)) {
+                results.push(`Penurunan admin @${getNumber(displayJid)} gagal (status ${item.status}).`)
+            } else {
+                results.push(`@${getNumber(displayJid)} berhasil diturunkan dari admin.`)
+            }
+        } catch (error) {
+            console.error('[demote]', error)
+            results.push(`Gagal menurunkan @${getNumber(displayJid)} dari admin.`)
+        }
+    }
 
-		// 6. Proses demote
-		try {
-			// Gunakan JID utama (bukan @lid) untuk groupParticipantsUpdate
-			const targetJid = participant.id.endsWith('@lid')
-				? participant.phoneNumber || participant.id
-				: participant.id
-
-			const response = await conn.groupParticipantsUpdate(m.chat, [targetJid], 'demote')
-			const item = Array.isArray(response) ? response[0] : null
-
-			if (item?.status && !['200', 200].includes(item.status)) {
-				results.push(
-					`Penurunan admin @${jidUser(displayJid)} gagal (status ${item.status}).`
-				)
-			} else {
-				results.push(`@${jidUser(displayJid)} berhasil diturunkan dari admin.`)
-			}
-		} catch (error) {
-			// Log aman (tidak semua bot punya conn.logger)
-			console.error('[demote]', error)
-			results.push(`Gagal menurunkan @${jidUser(displayJid)} dari admin.`)
-		}
-	}
-
-	return conn.reply(m.chat, results.join('\n'), m, { mentions: [...new Set(mentions)] })
+    return conn.reply(m.chat, results.join('\n'), m, { mentions: [...new Set(mentions)] })
 }
 
 handler.help = ['demote @tag']
