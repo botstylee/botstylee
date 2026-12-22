@@ -89,8 +89,11 @@ async function processGroup(conn, groupId, action) {
             return
         }
 
+        // ✅ PERBAIKAN: cek announce dengan benar
+        var isAnnounce = meta.announce === true
+
         if (action === 'close') {
-            if (meta.announce) {
+            if (isAnnounce) {
                 console.log(`[autoclose] Grup ${groupId} sudah tertutup, skip`)
                 return
             }
@@ -99,11 +102,19 @@ async function processGroup(conn, groupId, action) {
             await conn.sendMessage(groupId, { text, mentions: mentionList(participants) })
             console.log(`[autoclose] ✅ Grup ${groupId} ditutup`)
         } else if (action === 'open') {
-            if (!meta.announce) {
-                console.log(`[autoclose] Grup ${groupId} sudah terbuka, skip`)
-                return
+            // ✅ PERBAIKAN: langsung buka tanpa cek announce, karena
+            // meta.announce bisa undefined di Baileys v7
+            try {
+                await conn.groupSettingUpdate(groupId, 'not_announcement')
+            } catch (e) {
+                // Jika sudah terbuka, Baileys kadang throw error
+                var msg = String(e?.message || e).toLowerCase()
+                if (msg.includes('already') || msg.includes('not announce')) {
+                    console.log(`[autoclose] Grup ${groupId} sudah terbuka, skip`)
+                    return
+                }
+                throw e
             }
-            await conn.groupSettingUpdate(groupId, 'not_announcement')
             var text2 = GOODMORNING + '\n\n' + tagAll(participants)
             await conn.sendMessage(groupId, { text: text2, mentions: mentionList(participants) })
             console.log(`[autoclose] ✅ Grup ${groupId} dibuka`)
@@ -133,7 +144,6 @@ async function checkAndRun(conn, db) {
     for (var groupId in chats) {
         if (!groupId.endsWith('@g.us')) continue
         var chat = chats[groupId]
-        // ✅ Hanya proses grup yang flag autoClose-nya true (di-set via .enable autoclose)
         if (!chat.autoClose) continue
         await processGroup(conn, groupId, action)
     }
