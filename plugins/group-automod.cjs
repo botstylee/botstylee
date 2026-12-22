@@ -2,6 +2,12 @@
 //  group-automod.cjs — Rules Engine / Automod Grup
 //  Admin bisa membuat aturan otomatis (IF condition THEN action)
 //  tanpa mengubah kode. Aturan disimpan di db.data.chats[jid].rules
+//
+//  Catatan:
+//   • Link grup SENDIRI tidak akan dihapus/di-kick (dikecualikan)
+//   • Tidak bentrok dengan _antilink.cjs — automod hanya berjalan
+//     jika aturan cocok, dan _antilink.cjs hanya berjalan jika
+//     chat.antiLink aktif. Keduanya bisa berjalan bersamaan.
 // ============================================================
 
 var handler = m => m
@@ -17,17 +23,29 @@ function getNumber(jid) {
 // ✅ Normalisasi JID — cegah error jidDecode
 function normalizeJid(target) {
     if (!target || typeof target !== 'string') return target
-    // Buang device part: "123:45@s.whatsapp.net" -> "123@s.whatsapp.net"
     if (target.includes(':') && target.includes('@')) {
         var parts = target.split('@')
         target = parts[0].split(':')[0] + '@' + parts[1]
     }
-    // Sudah JID valid
     if (target.includes('@')) return target
-    // Nomor mentah → JID
     var digits = target.replace(/\D/g, '')
     if (digits.length < 5) return target
     return digits + '@s.whatsapp.net'
+}
+
+// ✅ Cari participant di metadata berdasarkan nomor
+function findParticipant(meta, jid) {
+    if (!jid || !meta?.participants) return null
+    var num = getNumber(jid)
+    if (!num) return null
+    return meta.participants.find(function(p) {
+        if (!p) return false
+        if (getNumber(p.id) === num) return true
+        if (p.lid && getNumber(p.lid) === num) return true
+        if (p.phoneNumber && getNumber(p.phoneNumber) === num) return true
+        if (p.jid && getNumber(p.jid) === num) return true
+        return false
+    }) || null
 }
 
 function ensureRules(chatId) {
@@ -49,15 +67,29 @@ function parseTime(str) {
     return h * 60 + m
 }
 
+// ── Cek apakah semua link di pesan adalah link grup sendiri ──
+async function isOwnGroupLinkOnly(conn, chat, text) {
+    try {
+        var code = await conn.groupInviteCode(chat)
+        if (!code) return false
+        var linkRegex = /(?:https?:\/\/)?chat\.whatsapp\.com\/(?:invite\/)?([0-9A-Za-z]{10,})/gi
+        var found = (text || '').match(linkRegex) || []
+        if (!found.length) return false
+        return found.every(u => u.includes('/' + code))
+    } catch (e) {
+        return false
+    }
+}
+
 // ── Kondisi (IF) ──
 var CONDITIONS = {
     contains: {
         desc: 'Pesan mengandung kata tertentu',
-        check: (m, param) => (m.text || '').toLowerCase().includes(param.toLowerCase())
+        check: (m, param) => (m.text || '').toLowerCase().includes(String(param).toLowerCase())
     },
     notcontains: {
         desc: 'Pesan tidak mengandung kata tertentu',
-        check: (m, param) => !(m.text || '').toLowerCase().includes(param.toLowerCase())
+        check: (m, param) => !(m.text || '').toLowerCase().includes(String(param).toLowerCase())
     },
     regex: {
         desc: 'Pesan cocok dengan pola regex',
@@ -78,8 +110,15 @@ var CONDITIONS = {
         check: (m) => /https?:\/\//i.test(m.text || '')
     },
     has_walink: {
-        desc: 'Pesan mengandung link grup WhatsApp',
-        check: (m) => /chat\.whatsapp\.com/i.test(m.text || '')
+        desc: 'Pesan mengandung link grup WhatsApp LAIN (bukan grup ini)',
+        async: true,
+        check: async (m, param, ctx) => {
+            // Cek apakah ada link grup WhatsApp
+            if (!/chat\.whatsapp\.com/i.test(m.text || '')) return false
+            // Cek apakah semua link adalah link grup sendiri → jika ya, jangan trigger
+            var ownOnly = await isOwnGroupLinkOnly(ctx.conn, m.chat, m.text)
+            return !ownOnly
+        }
     },
     has_media: {
         desc: 'Pesan mengandung media',
@@ -123,46 +162,55 @@ var ACTIONS = {
     delete: {
         desc: 'Hapus pesan',
         run: async (conn, m) => {
-            try { await conn.sendMessage(m.chat, { delete: m.key }) } catch (e) {}
+            try { await conn.sendMessage(normalizeJid(m.chat), { delete: m.key }) } catch (e) {}
         }
     },
     kick: {
         desc: 'Keluarkan pengirim dari grup',
         run: async (conn, m) => {
             try {
-                var meta = await conn.groupMetadata(m.chat).catch(() => null)
+                var chatId = normalizeJid(m.chat)
+                var meta = await conn.groupMetadata(chatId).catch(() => null)
                 if (!meta) return
-                var target = m.sender
-                if (meta.participants) {
-                    var num = getNumber(m.sender)
-                    var p = meta.participants.find(x =>
-                        getNumber(x.id) === num ||
-                        (x.lid && getNumber(x.lid) === num) ||
-                        (x.phoneNumber && getNumber(x.phoneNumber) === num)
-                    )
-                    if (p?.id) target = p.id
-                }
-                await conn.groupParticipantsUpdate(m.chat, [normalizeJid(target)], 'remove')
-            } catch (e) {}
+                var senderP = findParticipant(meta, m.sender || m.key?.participant || '')
+                var target = senderP?.id || normalizeJid(m.sender)
+                if (!target) return
+                await conn.groupParticipantsUpdate(chatId, [target], 'remove')
+            } catch (e) {
+                console.error('[automod] kick error:', e?.message || e)
+            }
         }
     },
     warn: {
         desc: 'Kirim peringatan ke pengirim',
         run: async (conn, m, param) => {
             var msg = param || '⚠️ Pesan kamu melanggar aturan grup!'
-            try { await conn.sendMessage(m.chat, { text: `@${getNumber(m.sender)}, ${msg}`, mentions: [m.sender] }) } catch (e) {}
+            try {
+                await conn.sendMessage(normalizeJid(m.chat), {
+                    text: `@${getNumber(m.sender)}, ${msg}`,
+                    mentions: [m.sender]
+                })
+            } catch (e) {}
         }
     },
     reply: {
         desc: 'Balas dengan pesan tertentu',
         run: async (conn, m, param) => {
-            try { await conn.sendMessage(m.chat, { text: param || 'Pesan otomatis' }, { quoted: m }) } catch (e) {}
+            try {
+                await conn.sendMessage(normalizeJid(m.chat), {
+                    text: param || 'Pesan otomatis'
+                }, { quoted: m })
+            } catch (e) {}
         }
     },
     react: {
         desc: 'Beri reaksi emoji',
         run: async (conn, m, param) => {
-            try { await conn.sendMessage(m.chat, { react: { text: param || '👍', key: m.key } }) } catch (e) {}
+            try {
+                await conn.sendMessage(normalizeJid(m.chat), {
+                    react: { text: param || '👍', key: m.key }
+                })
+            } catch (e) {}
         }
     },
     notify_log: {
@@ -192,7 +240,12 @@ async function evaluateRules(conn, m, rules) {
         if (!cond) continue
 
         try {
-            var matched = cond.check(m, rule.condition.param)
+            var matched
+            if (cond.async) {
+                matched = await cond.check(m, rule.condition.param, { conn })
+            } else {
+                matched = cond.check(m, rule.condition.param)
+            }
             if (!matched) continue
 
             rule._lastRun = Date.now()
@@ -219,15 +272,14 @@ handler.all = async function(m) {
         var chat = db.data.chats?.[m.chat]
         if (!chat?.rules || !chat.rules.length) return
 
+        // ✅ Skip jika pesan adalah command (biar tidak bentrok dengan command handler)
+        if (m.isCommand) return
+
         var meta = await this.groupMetadata(m.chat).catch(() => null)
         if (meta?.participants) {
+            var senderP = findParticipant(meta, m.sender || m.key?.participant || '')
+            var isAdmin = senderP?.admin === 'admin' || senderP?.admin === 'superadmin'
             var num = getNumber(m.sender)
-            var p = meta.participants.find(x =>
-                getNumber(x.id) === num ||
-                (x.lid && getNumber(x.lid) === num) ||
-                (x.phoneNumber && getNumber(x.phoneNumber) === num)
-            )
-            var isAdmin = p?.admin === 'admin' || p?.admin === 'superadmin'
             var ownerNum = String(global.nomorown || '').replace(/\D/g, '')
             var isOwner = ownerNum && num === ownerNum
             if (isAdmin || isOwner) return
@@ -244,16 +296,8 @@ var cmdHandler = async (m, { conn, args, command, isOwner }) => {
     if (!m.isGroup) return global.dfail('group', m, conn)
 
     var meta = await conn.groupMetadata(m.chat).catch(() => null)
-    var num = getNumber(m.sender)
-    var isAdmin = false
-    if (meta?.participants) {
-        var p = meta.participants.find(x =>
-            getNumber(x.id) === num ||
-            (x.lid && getNumber(x.lid) === num) ||
-            (x.phoneNumber && getNumber(x.phoneNumber) === num)
-        )
-        isAdmin = p?.admin === 'admin' || p?.admin === 'superadmin'
-    }
+    var senderP = findParticipant(meta, m.sender || m.key?.participant || '')
+    var isAdmin = senderP?.admin === 'admin' || senderP?.admin === 'superadmin'
     if (!isAdmin && !isOwner) return global.dfail('admin', m, conn)
 
     var rules = ensureRules(m.chat)
