@@ -1,10 +1,11 @@
 var handler = async (m, { conn, text, participants }) => {
-    // FIX: Baileys v7 ESM, CJS harus dynamic import
+    if (!text) return m.reply('Masukkan nomor yang ingin ditambahkan.\nContoh: `.oadd 6281234567890,6289876543210`')
+
     var baileys = await import('@whiskeysockets/baileys')
     var { getBinaryNodeChild, getBinaryNodeChildren } = baileys
     var fetch = require('node-fetch')
 
-    var _participants = participants.map(user => user.id)
+    var _participants = (participants || []).map(user => user.id)
     var users = (await Promise.all(
         text.split(',')
             .map(v => v.replace(/[^0-9]/g, ''))
@@ -26,7 +27,7 @@ var handler = async (m, { conn, text, participants }) => {
             content: [{ tag: 'participant', attrs: { jid } }]
         }))
     })
-    var pp = await conn.profilePictureUrl(m.chat).catch(_ => null)
+    var pp = await conn.profilePictureUrl(m.chat).catch(() => null)
     var jpegThumbnail = pp ? await (await fetch(pp)).buffer() : Buffer.alloc(0)
     var add = getBinaryNodeChild(response, 'add')
     if (!add) return m.reply('Gagal mendapatkan response add.')
@@ -42,6 +43,7 @@ var handler = async (m, { conn, text, participants }) => {
         await conn.sendGroupV4Invite(m.chat, jid, invite_code, invite_code_exp, await conn.getName(m.chat), 'Invitation to join my WhatsApp group', jpegThumbnail)
     }
 }
+
 handler.help = ['add', '+'].map(v => 'o' + v + ' @user')
 handler.tags = ['owner']
 handler.command = /^(oadd|o\+)$/i
