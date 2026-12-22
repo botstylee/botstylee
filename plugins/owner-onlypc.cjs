@@ -1,6 +1,8 @@
-// owner-onlypc.cjs (contoh)
 var handler = async (m, { conn, text, usedPrefix, command }) => {
-    var botJid = conn.user.id || conn.user.jid
+    var botJid = conn.user?.id || conn.user?.jid || ''
+    if (!botJid) return m.reply('Bot belum terhubung.')
+    if (!db.data.settings[botJid]) db.data.settings[botJid] = {}
+
     if (!text) {
         await conn.sendPresenceUpdate('composing', m.chat)
         return conn.reply(m.chat, `*Format salah! Contoh :*\n\n	*○ ${usedPrefix + command} on*\n	*○ ${usedPrefix + command} off*`, m)
