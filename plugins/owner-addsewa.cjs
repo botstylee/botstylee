@@ -14,7 +14,9 @@ var handler = async (m, { conn, text, usedPrefix, command }) => {
     user.sewa = true
     m.reply(`berhasil menambah limitjoin @${hl[0].split`@`[0]} sebanyak ${hl[1]}`, null, { mentions: [hl[0]] })
     await delay(1500)
-    conn.reply(hl[0], await tiny(`hai ${await conn.getName(hl[0])}\n owner kami baru saja memberimu point limitjoin sebanyak ${hl[1]}.\npoint tersebut bisa kamu gunakan untuk mengundang bot ke dalam group kamu.\nketik #join *link group* untuk menggunakannya.\n*NOTE*\njika point limitjoin lebih dari 5 maka lebihnya tersebut akan dibuang\n*terima kasih* :)`), null)
+    try {
+        await conn.reply(hl[0], await tiny(`hai ${await conn.getName(hl[0])}\n owner kami baru saja memberimu point limitjoin sebanyak ${hl[1]}.\npoint tersebut bisa kamu gunakan untuk mengundang bot ke dalam group kamu.\nketik #join *link group* untuk menggunakannya.\n*NOTE*\njika point limitjoin lebih dari 5 maka lebihnya tersebut akan dibuang\n*terima kasih* :)`), null)
+    } catch (e) {}
 }
 handler.help = ['addsewa *@user|amount*']
 handler.tags = ['owner', 'premium']
