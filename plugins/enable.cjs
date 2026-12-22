@@ -121,6 +121,9 @@ var handler = async (m, {
         case 'game':
             toggle('game'); break
 
+        case 'aiauto':
+            toggle('aiAuto', 'aiauto'); break
+
         case 'autoclose':
             toggle('autoClose', 'autoclose'); break
 
@@ -216,6 +219,7 @@ var handler = async (m, {
 │  ◦ welcomeintro
 │  ◦ simi
 │  ◦ game
+│  ◦ aiauto
 │  ◦ autoclose
 │  ◦ autosticker
 │  ◦ delete
