@@ -3,9 +3,9 @@
 //  https://github.com/botstylee/botstylee — Penjaga Grup Terpadu (versi ringkas)
 //  Fitur: antilink, antihidetag, antivirus, antikudeta,
 //         autoclose, dan log aktivitas ke grup log.
-//  Diaktifkan via .guardian on
+//  Diaktifkan via .enable guardian
 //  Create By Benniismael
-// =============================================================================÷
+// ==============================================================================
 
 var handler = m => m
 var cron = require('node-cron')
@@ -14,7 +14,7 @@ var cron = require('node-cron')
 var CONFIG = {
     autoclose: { closeHour: 22, openHour: 5 },
     antivirus: { maxTextLength: 2000, maxMentions: 20, maxNestedDepth: 6 },
-    logGroup: null // diisi dari db.data.settings[botJid].logGroup
+    logGroup: null
 }
 
 var NOTIF_COOLDOWN = 10 * 1000
@@ -24,10 +24,13 @@ var FOOTER = '_Sistem Keamanan Otomatis — by Benniismael_'
 var lastNotif = new Map()
 var metaCache = new Map()
 var lastAutoCloseRun = {}
+var ownCodeCache = new Map()
+var OWN_CODE_TTL = 5 * 60 * 1000
 
 setInterval(() => {
     var now = Date.now()
     for (var [k, v] of lastNotif) if (now - v > 60000) lastNotif.delete(k)
+    for (var [k, v] of ownCodeCache) if (now - v.at > OWN_CODE_TTL) ownCodeCache.delete(k)
 }, 60000).unref()
 
 // ── Helper LID-safe ──
@@ -83,6 +86,27 @@ async function getMeta(conn, chat) {
         metaCache.set(chat, { meta, at: Date.now() })
         return meta
     } catch (e) { return null }
+}
+
+// ✅ Ambil kode undangan grup sendiri (di-cache)
+async function getOwnGroupCode(conn, chat) {
+    var cached = ownCodeCache.get(chat)
+    if (cached && (Date.now() - cached.at) < OWN_CODE_TTL) return cached.code
+    try {
+        var code = await conn.groupInviteCode(chat)
+        if (code) ownCodeCache.set(chat, { code, at: Date.now() })
+        return code || null
+    } catch (e) { return null }
+}
+
+// ✅ Cek apakah semua link grup di teks adalah link grup SENDIRI
+async function isOwnGroupLinkOnly(conn, chat, text) {
+    var linkRegex = /(?:https?:\/\/)?chat\.whatsapp\.com\/(?:invite\/)?([0-9A-Za-z]{10,})/gi
+    var found = (text || '').match(linkRegex)
+    if (!found || !found.length) return false
+    var code = await getOwnGroupCode(conn, chat)
+    if (!code) return false
+    return found.every(u => u.includes('/' + code))
 }
 
 // ── Deteksi ──
@@ -149,7 +173,6 @@ async function notifyGroup(conn, chat, text, mentions = []) {
 }
 
 async function logActivity(conn, text) {
-    // Ambil grup log dari settings bot
     var botJid = conn.user?.id || conn.user?.jid
     var logGroup = db.data.settings?.[botJid]?.logGroup
     if (!logGroup) return
@@ -207,6 +230,9 @@ handler.all = async function(m) {
         var chat = (db?.data?.chats || {})[m.chat] || {}
         if (!chat.guardian) return
 
+        // ✅ Skip command agar tidak bentrok dengan handler command
+        if (m.isCommand) return
+
         var meta = await getMeta(this, m.chat)
         if (!meta?.participants) return
 
@@ -225,8 +251,14 @@ handler.all = async function(m) {
         if (isAdmin || isOwnerJid(sender)) return
 
         // ── 1. ANTI-LINK ──
+        // ✅ PERBAIKAN: jika semua link adalah link grup SENDIRI → diabaikan total
         if (isLinkGrup(m.text)) {
-            await handleViolation(this, m, meta, 'LINK GRUP', 'Mengirim link grup WhatsApp')
+            var ownOnly = await isOwnGroupLinkOnly(this, m.chat, m.text)
+            if (ownOnly) {
+                // Link grup sendiri → diam total (tidak hapus, tidak kick, tidak notif)
+                return
+            }
+            await handleViolation(this, m, meta, 'LINK GRUP', 'Mengirim link grup WhatsApp lain')
             return
         }
 
@@ -244,18 +276,15 @@ handler.all = async function(m) {
 
         // ── 4. ANTI-KUDETA ──
         if (m.messageStubType === 29 || m.messageStubType === 30) {
-            // 29 = promote, 30 = demote
             var action = m.messageStubType === 29 ? 'promote' : 'demote'
             var targetJid = (m.messageStubParameters || [])[0] || ''
             var actorIsAdmin = isAdminInMeta(meta, m.sender)
 
             if (!actorIsAdmin && !isOwnerJid(m.sender)) {
-                // Pelaku bukan admin — kudeta!
                 var kicked = false
                 if (isBotAdminInMeta(meta, this)) {
                     var targetActor = findParticipant(meta, m.sender)?.id || m.sender
                     kicked = await kickMember(this, m.chat, targetActor)
-                    // Pulihkan struktur admin
                     if (targetJid) {
                         try {
                             if (action === 'promote') await this.groupParticipantsUpdate(m.chat, [targetJid], 'demote')
@@ -312,13 +341,18 @@ async function checkAutoClose(conn, db) {
 
         try {
             if (action === 'close') {
-                if (meta.announce) continue
+                if (meta.announce === true) continue
                 await conn.groupSettingUpdate(groupId, 'announcement')
                 var text = `🌙 *SELAMAT MALAM, KELUARGA TERCINTA* 🌙\n\nPukul 22.00 sudah tiba. Grup ini ditutup sementara hingga esok pukul 05.00.\n\nTidur yang cukup, ya. Istirahatkan mata, tenangkan pikiran. Semoga tidurmu nyenyak dan bangun dengan hati yang lapang.\n\n${FOOTER}`
                 await conn.sendMessage(groupId, { text })
             } else {
-                if (!meta.announce) continue
-                await conn.groupSettingUpdate(groupId, 'not_announcement')
+                try {
+                    await conn.groupSettingUpdate(groupId, 'not_announcement')
+                } catch (e) {
+                    var msg = String(e?.message || e).toLowerCase()
+                    if (msg.includes('already') || msg.includes('not announce')) continue
+                    throw e
+                }
                 var text2 = `☀️ *SELAMAT PAGI, KELUARGA TERCINTA* ☀️\n\nPukul 05.00 sudah tiba. Grup ini sudah dibuka kembali.\n\nBagaimana tidurmu? Semoga cukup dan berkualitas. Selamat beraktivitas, semuanya.\n\n${FOOTER}`
                 await conn.sendMessage(groupId, { text: text2 })
             }
@@ -355,7 +389,7 @@ var cmdHandler = async (m, { conn, args, command, isOwner }) => {
     if (sub === 'on' || command === 'guardianon') {
         chat.guardian = true
         chat.guardian_enabledBy = m.sender
-        return m.reply(`🛡️ *GROUP GUARDIAN AKTIF* 🛡️\n\nGrup ini sekarang dilindungi.\n\n*Fitur aktif:*\n• Anti-link grup\n• Anti-hidetag\n• Anti-virus/crash\n• Anti-kudeta admin\n• Auto-close (jika \`.autoclose on\`)\n\n_Log aktivitas dikirim ke grup log (atur via \`.setlog\`)._`)
+        return m.reply(`🛡️ *GROUP GUARDIAN AKTIF* 🛡️\n\nGrup ini sekarang dilindungi.\n\n*Fitur aktif:*\n• Anti-link grup (link grup sendiri diizinkan)\n• Anti-hidetag\n• Anti-virus/crash\n• Anti-kudeta admin\n• Auto-close (jika \`.enable autoclose\`)\n\n_Log aktivitas dikirim ke grup log (atur via \`.setlog\`)._`)
     }
 
     if (sub === 'off' || command === 'guardianoff') {
@@ -369,7 +403,7 @@ var cmdHandler = async (m, { conn, args, command, isOwner }) => {
         `• \`.guardian on\` — aktifkan\n` +
         `• \`.guardian off\` — matikan\n` +
         `• \`.guardian status\` — lihat status\n` +
-        `• \`.autoclose on\` — aktifkan auto-close\n` +
+        `• \`.enable autoclose\` — aktifkan auto-close\n` +
         `• \`.setlog <jid>\` — atur grup log`)
 }
 
