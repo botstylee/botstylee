@@ -14,10 +14,10 @@ var handler = async (m, {
     if (!db.data.chats[m.chat]) db.data.chats[m.chat] = {}
     var chat = db.data.chats[m.chat]
 
-    var botJid = conn.user.jid || conn.user.id
+    var botJid = conn.user?.jid || conn.user?.id || ''
     if (!db.data.settings) db.data.settings = {}
-    if (!db.data.settings[botJid]) db.data.settings[botJid] = {}
-    var bot = db.data.settings[botJid]
+    if (botJid && !db.data.settings[botJid]) db.data.settings[botJid] = {}
+    var bot = botJid ? db.data.settings[botJid] : {}
 
     // ── Normalisasi JID ──
     function norm(jid) {
@@ -43,14 +43,16 @@ var handler = async (m, {
             })
             liveIsAdmin = me?.admin === 'admin' || me?.admin === 'superadmin'
 
-            var botNorm = norm(botJid)
-            var botP = meta.participants.find(p => {
-                if (!p) return false
-                return norm(p.id) === botNorm ||
-                       norm(p.lid) === botNorm ||
-                       norm(p.phoneNumber) === botNorm
-            })
-            liveIsBotAdmin = botP?.admin === 'admin' || botP?.admin === 'superadmin'
+            if (botJid) {
+                var botNorm = norm(botJid)
+                var botP = meta.participants.find(p => {
+                    if (!p) return false
+                    return norm(p.id) === botNorm ||
+                           norm(p.lid) === botNorm ||
+                           norm(p.phoneNumber) === botNorm
+                })
+                liveIsBotAdmin = botP?.admin === 'admin' || botP?.admin === 'superadmin'
+            }
         } catch (e) {
             liveIsAdmin = false
             liveIsBotAdmin = false
@@ -77,10 +79,12 @@ var handler = async (m, {
         setFlag(key)
     }
 
-    // Toggle keamanan: hanya owner yang bisa mematikan
-    var toggleOwnerOnly = (key, label = key) => {
+    // ✅ Toggle keamanan: admin grup bisa ENABLE, tapi hanya owner yang bisa DISABLE
+    var toggleSecurity = (key, label = key) => {
         requireGroupAdmin()
-        if (!isEnable && !isOwner) throw 'Hanya owner yang bisa mematikan fitur ini'
+        if (!isEnable && !isOwner) {
+            throw 'Hanya owner yang bisa mematikan fitur ini'
+        }
         if (chat[key] === isEnable) throw `${label} sudah ${isEnable ? 'aktif' : 'mati'}`
         setFlag(key)
     }
@@ -137,51 +141,51 @@ var handler = async (m, {
             toggle('guardian'); break
 
         case 'antilink':
-            toggleOwnerOnly('antiLink'); break
+            toggleSecurity('antiLink'); break
 
         case 'antifakeadmin':
-            toggleOwnerOnly('antiFakeAdmin'); break
+            toggleSecurity('antiFakeAdmin'); break
 
         case 'antiflood':
             toggle('antiFlood'); break
 
         case 'antimedia':
-            toggleOwnerOnly('antiMedia'); break
+            toggleSecurity('antiMedia'); break
 
         case 'antihidetag':
-            toggleOwnerOnly('antiHidetag'); break
+            toggleSecurity('antiHidetag'); break
 
         case 'antikudeta':
-            toggleOwnerOnly('antiKudeta'); break
+            toggleSecurity('antiKudeta'); break
 
         case 'antiswgrup':
         case 'antisw':
         case 'antiswgroup':
-            toggleOwnerOnly('antiSwGrup'); break
+            toggleSecurity('antiSwGrup'); break
 
         case 'antitagsw':
             toggle('antiTagSW'); break
 
         case 'antiphishing':
-            toggleOwnerOnly('antiPhishing'); break
+            toggleSecurity('antiPhishing'); break
 
         case 'antiviruslink':
-            toggleOwnerOnly('antiVirusLink'); break
+            toggleSecurity('antiVirusLink'); break
 
         case 'antivirus':
-            toggleOwnerOnly('antiVirus'); break
+            toggleSecurity('antiVirus'); break
 
         case 'antiforceclose':
-            toggleOwnerOnly('antiForceClose'); break
+            toggleSecurity('antiForceClose'); break
 
         case 'antimetaai':
-            toggleOwnerOnly('antiMetaAI'); break
+            toggleSecurity('antiMetaAI'); break
 
         case 'antispamcall':
-            toggleOwnerOnly('antiSpamCall'); break
+            toggleSecurity('antiSpamCall'); break
 
         case 'antispam':
-            toggleOwnerOnly('antiSpam'); break
+            toggleSecurity('antiSpam'); break
 
         case 'antitoxic':
             toggle('antiToxic'); break
