@@ -2,7 +2,7 @@ var handler = async (m, { conn, isOwner, text, isAdmin }) => {
     var who
     if (m.isGroup) {
         if (!(isAdmin || isOwner)) return global.dfail('admin', m, conn)
-        if (isOwner) who = m.mentionedJid[0] ? m.mentionedJid[0] : m.quoted ? m.quoted.sender : text ? text.replace(/[^0-9]/g, '') + '@s.whatsapp.net' : m.chat
+        if (isOwner) who = m.mentionedJid?.[0] ? m.mentionedJid[0] : m.quoted ? m.quoted.sender : text ? text.replace(/[^0-9]/g, '') + '@s.whatsapp.net' : m.chat
         else who = m.chat
     } else {
         if (!isOwner) return global.dfail('owner', m, conn)
@@ -18,7 +18,7 @@ var handler = async (m, { conn, isOwner, text, isAdmin }) => {
             db.data.users[who].banned = true
         }
         var nano = await conn.getName(who).catch(() => null)
-        m.reply(`*${conn.user.name} sekarang tidak aktif dichat ${nano == undefined ? 'ini' : nano}.*`)
+        m.reply(`*${conn.user?.name || 'Bot'} sekarang tidak aktif dichat ${nano == undefined ? 'ini' : nano}.*`)
     } catch (e) {
         throw `jid tidak ada didatabase!`
     }
