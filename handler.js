@@ -271,6 +271,7 @@ export async function handler(chatUpdate) {
                 if (!('delete' in chat)) chat.delete = true
                 if (!('autoClose' in chat)) chat.autoClose = false
                 if (!('game' in chat)) chat.game = false
+                if (!('aiAuto' in chat)) chat.aiAuto = false
                 if (!('viewonce' in chat)) chat.viewonce = false
                 if (!('reminder' in chat)) chat.reminder = false
                 if (!('nofirtex' in chat)) chat.nofirtext = false
@@ -299,18 +300,17 @@ export async function handler(chatUpdate) {
                     welcomeIntro: false, welcomeIntroTimeout: 0, detect: false,
                     sWelcome: '', sBye: '', sPromote: '', sDemote: '',
                     sDesc: '', sSubject: '', sIcon: '', sRevoke: '',
-                    delete: true, autoClose: false, game: false, viewonce: false,
-                    reminder: false, nofirtex: false, guardian: false,
-                    antiLink: false, antiSwGrup: false, antiFlood: false,
-                    antiMedia: false, antiTagSW: false, antiKudeta: false,
-                    antiHidetag: false, antiFakeAdmin: false, antiPhishing: false,
-                    antiVirus: false, antiVirusLink: false, antiSpamCall: false,
-                    antiForceClose: false, antiMetaAI: false, antiToxic: false,
-                    antiSpam: false, groupexpired: false, expired: 0
+                    delete: true, autoClose: false, game: false, aiAuto: false,
+                    viewonce: false, reminder: false, nofirtex: false,
+                    guardian: false, antiLink: false, antiSwGrup: false,
+                    antiFlood: false, antiMedia: false, antiTagSW: false,
+                    antiKudeta: false, antiHidetag: false, antiFakeAdmin: false,
+                    antiPhishing: false, antiVirus: false, antiVirusLink: false,
+                    antiSpamCall: false, antiForceClose: false, antiMetaAI: false,
+                    antiToxic: false, antiSpam: false, groupexpired: false, expired: 0
                 }
             }
 
-            // ✅ PERBAIKAN: guard this.user
             var botJid = this.user?.jid || this.user?.id || ''
             if (botJid) {
                 var settings = db.data.settings[botJid]
@@ -332,7 +332,6 @@ export async function handler(chatUpdate) {
         if (m.chat == 'status@broadcast') return
         if (typeof m.text !== 'string') m.text = ''
 
-        // ✅ PERBAIKAN: guard this.user
         var botJid2 = this.user?.jid || this.user?.id || ''
         var ownerPnList = global.owner.map(([number]) => number?.replace(/[^0-9]/g, '') + '@s.whatsapp.net')
         var botPn = botJid2 ? this.decodeJid(botJid2) : ''
