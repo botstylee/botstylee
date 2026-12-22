@@ -19,18 +19,9 @@ var handler = async (m, { conn }) => {
     var selfMode = db.data.settings?.[botJid]?.self || false
     var isBanned = db.data.chats?.[m.chat]?.isBanned || false
 
-    // ✅ RAM usage yang aman
     var ramUsage = process.memoryUsage().rss
-    var ramFormatted
-    try {
-        ramFormatted = typeof ramUsage.getSize === 'function'
-            ? ramUsage.getSize().formatted
-            : formatBytes(ramUsage)
-    } catch (e) {
-        ramFormatted = formatBytes(ramUsage)
-    }
+    var ramFormatted = formatBytes(ramUsage)
 
-    // ✅ Runtime yang aman
     var runtimeStr = '-'
     if (_muptime && typeof _muptime === 'number' && _muptime > 0) {
         var seconds = Math.floor(_muptime / 1000)
@@ -52,7 +43,6 @@ var handler = async (m, { conn }) => {
     )
 }
 
-// ✅ Helper format bytes jika getSize tidak tersedia
 function formatBytes(bytes) {
     if (!bytes || bytes < 0) return '0 B'
     var units = ['B', 'KB', 'MB', 'GB', 'TB']
