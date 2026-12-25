@@ -1,4 +1,3 @@
-// Info grup
 var handler = async (m, { conn, participants, groupMetadata }) => {
     var profil = global.profil || 'https://telegra.ph/file/24fa902ead26340f3df2c.png'
     var _p = await conn.profilePictureUrl(m.chat, 'image').catch(() => null) || profil
@@ -8,10 +7,17 @@ var handler = async (m, { conn, participants, groupMetadata }) => {
     var { isBanned, welcome, antiLink, grouprental, expired } = chat
 
     var groupAdmins = participants.filter(p => p.admin)
-    var listAdmin = groupAdmins.map((v, i) => `${i + 1}. @${v.id.split('@')[0]}`).join('\n')
+    // ✅ PERBAIKAN: pakai p.id (bukan p.id.split) yang aman untuk LID/PN
+    var listAdmin = groupAdmins.map((v, i) => {
+        var jid = v.id || v.lid || v.phoneNumber || v.jid || ''
+        var num = String(jid).split('@')[0].split(':')[0].replace(/\D/g, '')
+        return `${i + 1}. @${num}`
+    }).join('\n')
     var owner = groupMetadata.owner || groupAdmins.find(p => p.admin === 'superadmin')?.id || m.chat.split`-`[0] + '@s.whatsapp.net'
 
     var expiredText = grouprental && expired ? '*Expired Group:*\nExpired: ' + msToDate(expired - new Date() * 1) + '\n' : ''
+
+    var ownerNum = String(owner).split('@')[0].split(':')[0].replace(/\D/g, '')
 
     var text = `*「 Group Information 」*\n
 *ID:* 
@@ -23,7 +29,7 @@ ${groupMetadata.desc?.toString() || 'unknown'}
 *Total Members:*
 ${participants.length} Members
 *Group Owner:* 
-@${owner.split('@')[0]}
+@${ownerNum}
 *Group Admins:*
 ${listAdmin}
 ${expiredText}
@@ -33,9 +39,14 @@ ${welcome ? '✅' : '❌'} Welcome
 ${antiLink ? '✅' : '❌'} AntiLink
 `.trim()
 
+    var mentionJids = [...new Set([
+        ...groupAdmins.map(v => v.id || v.lid || v.phoneNumber || v.jid).filter(Boolean),
+        owner
+    ])]
+
     await conn.reply(m.chat, text, m, {
         contextInfo: {
-            mentionedJid: [...groupAdmins.map(v => v.id), owner],
+            mentionedJid: mentionJids,
             externalAdReply: {
                 mediaType: 2,
                 description: 'info group',
