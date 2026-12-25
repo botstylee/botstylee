@@ -1,4 +1,3 @@
-// plugins/group-settings.cjs — Buka/tutup grup
 var handler = async (m, { conn, args, usedPrefix, command }) => {
     var isClose = { 'open': 'not_announcement', 'close': 'announcement' }[(args[0] || '').toLowerCase()]
     if (isClose === undefined) {
