@@ -1,4 +1,3 @@
-// Revoke link grup
 var handler = async (m, { conn }) => {
     var code = await conn.groupRevokeInvite(m.chat)
     conn.reply(m.chat, "New group code: https://chat.whatsapp.com/" + code, m)
