@@ -1,4 +1,3 @@
-// Daftar member grup
 var handler = async (m, { conn, isAdmin, isBotAdmin }) => {
     if (!m.isGroup) return m.reply('Fitur ini hanya bisa digunakan di grup.')
 
@@ -9,17 +8,26 @@ var handler = async (m, { conn, isAdmin, isBotAdmin }) => {
     var admins = participants.filter(v => v.admin === 'admin' || v.admin === 'superadmin')
     var members = participants.filter(v => !v.admin)
 
+    // ✅ PERBAIKAN: ambil JID dari semua field
+    function getJid(v) {
+        return v.id || v.lid || v.phoneNumber || v.jid || ''
+    }
+    function getName(v) {
+        var jid = getJid(v)
+        return v.notify || v.name || String(jid).split('@')[0].split(':')[0]
+    }
+    function getNum(v) {
+        var jid = getJid(v)
+        return String(jid).split('@')[0].split(':')[0]
+    }
+
     var adminList = admins.length > 0 ? admins.map((v, i) => {
-        var jid = v.id || v.jid || ''
-        var name = v.notify || v.name || jid.split('@')[0]
         var role = v.admin === 'superadmin' ? '👑' : '⭐'
-        return `${role} ${i + 1}. @${jid.split('@')[0]} ~ ${name}`
+        return `${role} ${i + 1}. @${getNum(v)} ~ ${getName(v)}`
     }).join('\n') : '_Tidak ada admin_'
 
     var memberList = members.length > 0 ? members.map((v, i) => {
-        var jid = v.id || v.jid || ''
-        var name = v.notify || v.name || jid.split('@')[0]
-        return `👤 ${i + 1}. @${jid.split('@')[0]} ~ ${name}`
+        return `👤 ${i + 1}. @${getNum(v)} ~ ${getName(v)}`
     }).join('\n') : '_Tidak ada member biasa_'
 
     var txt = `*📋 DAFTAR MEMBER AKTIF*\n\n` +
@@ -33,7 +41,8 @@ var handler = async (m, { conn, isAdmin, isBotAdmin }) => {
         `*👤 MEMBER (${members.length}):*\n${memberList}\n\n` +
         `_Data diambil dari metadata grup saat ini._`
 
-    var mentions = participants.map(v => v.id || v.jid).filter(Boolean)
+    var mentions = participants.map(v => getJid(v)).filter(Boolean)
+    mentions = [...new Set(mentions)]
 
     await conn.sendMessage(m.chat, { text: txt, mentions }, { quoted: m })
 }
