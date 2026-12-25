@@ -7,9 +7,20 @@ var cron = require('node-cron')
 var CLOSE_HOUR = 22
 var OPEN_HOUR = 5
 
+// ── State ──
+var lastRun = new Map() // key: "YYYY-MM-DD_action" → true
+var cronTask = null
+
 function getNumber(jid) {
     if (!jid) return ''
     return String(jid).split('@')[0].split(':')[0].replace(/\D/g, '')
+}
+
+function normalizeJid(jid) {
+    if (!jid || typeof jid !== 'string') return ''
+    var at = jid.split('@')
+    if (at.length < 2) return jid
+    return at[0].split(':')[0] + '@' + at[1]
 }
 
 function findParticipantByJid(meta, jid) {
@@ -77,8 +88,6 @@ Jangan lupa:
 
 Semoga harimu menyenangkan, rezekinya lancar, dan semua urusan dipermudah. Selamat beraktivitas, semuanya. ☀️🌻`
 
-var lastRun = {}
-
 async function processGroup(conn, groupId, action) {
     try {
         var meta = await conn.groupMetadata(groupId)
@@ -89,8 +98,8 @@ async function processGroup(conn, groupId, action) {
             return
         }
 
-        // ✅ PERBAIKAN: cek announce dengan benar
-        var isAnnounce = meta.announce === true
+        // ✅ Cek announce dengan toleran: boolean true atau string 'true'
+        var isAnnounce = meta.announce === true || meta.announce === 'true'
 
         if (action === 'close') {
             if (isAnnounce) {
@@ -102,8 +111,10 @@ async function processGroup(conn, groupId, action) {
             await conn.sendMessage(groupId, { text, mentions: mentionList(participants) })
             console.log(`[autoclose] ✅ Grup ${groupId} ditutup`)
         } else if (action === 'open') {
-            // ✅ PERBAIKAN: langsung buka tanpa cek announce, karena
-            // meta.announce bisa undefined di Baileys v7
+            if (!isAnnounce) {
+                console.log(`[autoclose] Grup ${groupId} sudah terbuka, skip`)
+                return
+            }
             try {
                 await conn.groupSettingUpdate(groupId, 'not_announcement')
             } catch (e) {
@@ -120,7 +131,7 @@ async function processGroup(conn, groupId, action) {
             console.log(`[autoclose] ✅ Grup ${groupId} dibuka`)
         }
     } catch (e) {
-        console.error(`[autoclose] Gagal proses ${action} di ${groupId}:`, e.message)
+        console.error(`[autoclose] Gagal proses ${action} di ${groupId}:`, e?.message || e)
     }
 }
 
@@ -129,6 +140,7 @@ async function checkAndRun(conn, db) {
     var hour = now.getHours()
     var minute = now.getMinutes()
 
+    // ✅ Hanya jalan saat menit 0
     if (minute !== 0) return
 
     var action = null
@@ -136,9 +148,19 @@ async function checkAndRun(conn, db) {
     else if (hour === OPEN_HOUR) action = 'open'
     if (!action) return
 
-    var key = `${now.toDateString()}_${action}`
-    if (lastRun[key]) return
-    lastRun[key] = true
+    // ✅ Key unik per hari + action
+    var dateKey = now.toISOString().slice(0, 10) // YYYY-MM-DD
+    var key = `${dateKey}_${action}`
+    if (lastRun.has(key)) return
+    lastRun.set(key, true)
+
+    // ✅ Bersihkan lastRun lama (lebih dari 2 hari)
+    if (lastRun.size > 100) {
+        var cutoff = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+        for (var [k] of lastRun) {
+            if (k < cutoff) lastRun.delete(k)
+        }
+    }
 
     var chats = db.data.chats || {}
     for (var groupId in chats) {
@@ -149,12 +171,18 @@ async function checkAndRun(conn, db) {
     }
 }
 
-cron.schedule('* * * * *', async () => {
+// ✅ Bersihkan cron lama jika ada (untuk reload)
+if (cronTask) {
+    try { cronTask.stop() } catch (e) {}
+    cronTask = null
+}
+
+cronTask = cron.schedule('* * * * *', async () => {
     if (!global.conn || !global.db || !global.db.data) return
     try {
         await checkAndRun(global.conn, global.db)
     } catch (e) {
-        console.error('[autoclose] Error:', e.message)
+        console.error('[autoclose] Error:', e?.message || e)
     }
 }, {
     scheduled: true,
@@ -180,5 +208,8 @@ handler.call = async function (m, { conn }) {
         `• \`.disable autoclose\` — matikan\n\n` +
         `_Bot harus admin agar fitur ini berfungsi._`, m)
 }
+
+// ✅ Export cronTask agar bisa di-stop saat reload
+handler._cronTask = cronTask
 
 module.exports = handler
