@@ -1,4 +1,3 @@
-// Set pesan welcome
 var handler = async (m, { conn, text, isROwner, isOwner }) => {
     if (!text) throw 'Teksnya mana?'
     if (isROwner) global.conn.welcome = text
