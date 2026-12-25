@@ -15,14 +15,14 @@ var pkg = require(join(__dirname, './package.json'))
 var { say } = cfonts
 var rl = createInterface(process.stdin, process.stdout)
 
-say(`MILKITA BOT`, {
+say(`BOTSTYLEE`, {
     font: 'shade',
     align: 'center',
     gradient: ['#12c2e9', '#c471ed'],
     transitionGradient: true,
     letterSpacing: 3,
 })
-say(`'MILKITA' Coded By Findme-19`, {
+say(`'BOTSTYLEE' Coded By BENNIISMAEL`, {
     font: 'console',
     align: 'center',
     gradient: ['#DCE35B', '#45B649'],
@@ -61,7 +61,7 @@ function start(file) {
     })
     var opts = new Object(yargs(process.argv.slice(2)).exitProcess(false).parse())
     if (!opts['test'])
-        if (!rl.listenerCount()) rl.on('line', line => p.emit('message', line.trim()))
+        if (!rl.listenerCount()) rl.on('line', line => p.send({ type: 'input', data: line.trim() }))
 }
 
 start('main.js')
