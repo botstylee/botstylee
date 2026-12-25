@@ -1,6 +1,10 @@
-// Pengumuman / hidetag
 var handler = async (m, { conn, text, participants }) => {
-    var users = participants.map(u => u.id).filter(Boolean)
+    // ✅ PERBAIKAN: ambil JID dari semua field
+    var users = participants
+        .map(u => u.id || u.lid || u.phoneNumber || u.jid)
+        .filter(Boolean)
+    users = [...new Set(users)]
+
     var txt = text || m.quoted?.text || m.msg?.caption || ''
     if (!txt) return m.reply('Tidak ada teks yang bisa dikirim.')
 
