@@ -42,6 +42,22 @@ function normalizeJid(target) {
     return digits + '@s.whatsapp.net'
 }
 
+// ✅ FUNGSI BARU: cari participant dengan nomor (LID/PN safe)
+// Tidak mengubah logika isAdmin/isBotAdmin — hanya cara mencari participant
+function findParticipant(participants, jid) {
+    if (!jid || !participants) return null
+    var num = getNumber(jid)
+    if (!num) return null
+    return participants.find(u => {
+        if (!u) return false
+        var unum = getNumber(u.id || '')
+        var lnum = u.lid ? getNumber(u.lid) : ''
+        var phnum = u.phoneNumber ? getNumber(u.phoneNumber) : ''
+        var jnum = u.jid ? getNumber(u.jid) : ''
+        return unum === num || lnum === num || phnum === num || jnum === num
+    }) || null
+}
+
 function ownerNumbers() {
     return (global.owner || []).map(o => {
         var num = Array.isArray(o) ? o[0] : o
@@ -371,11 +387,15 @@ export async function handler(chatUpdate) {
         var _user = db.data?.users?.[m.sender]
         var groupMetadata = (m.isGroup ? await Connection.store.fetchGroupMetadata(m.chat, this.groupMetadata) : {}) || {}
         var participants = (m.isGroup ? groupMetadata.participants : []) || []
-        var user = (m.isGroup ? participants.find(u => this.decodeJid(u.id) === m.sender) : {}) || {}
-        var bot = (m.isGroup ? participants.find(u => this.decodeJid(u.id) == botJid2) : {}) || {}
+
+        // ✅ PERBAIKAN: pakai findParticipant (LID/PN safe)
+        // isAdmin dan isBotAdmin TIDAK diubah — tetap ketat
+        var user = (m.isGroup ? findParticipant(participants, m.sender) : {}) || {}
+        var bot = (m.isGroup ? findParticipant(participants, botJid2) : {}) || {}
         var isRAdmin = user?.admin == 'superadmin' || false
         var isAdmin = isRAdmin || user?.admin == 'admin' || false
         var isBotAdmin = bot?.admin || false
+
         var enable = db.data.chats[m.chat]
         var stp = m.messageStubType ? WAMessageStubType[m.messageStubType] : ''
         var settinges = db.data.settings[botJid2] || {}
@@ -594,7 +614,7 @@ export async function deleteUpdate(message) {
             var msg = this.loadMessage(chatJid, key.id) || this.loadMessage(key.id)
             if (!msg || !msg.message) return
             var chat = db.data.chats[chatJid]
-            if (!chat || !chat.delete) return   // ✅ FIX: logika terbalik
+            if (!chat || !chat.delete) return
             var mtype = getContentType(msg.message)
             if (mtype === 'conversation') {
                 msg.message.extendedTextMessage = { text: msg.message[mtype] }
