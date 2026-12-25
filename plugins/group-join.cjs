@@ -1,4 +1,3 @@
-// Join grup via link
 var linkRegex = /chat.whatsapp.com\/([0-9A-Za-z]{20,24})( [0-9]{1,3})?/i
 
 var handler = async (m, { conn, text }) => {
