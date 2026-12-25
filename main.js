@@ -30,7 +30,7 @@ serialize()
 
 Object.assign(global, { ...Helper, timestamp: { start: Date.now() } })
 
-// ✅ PERBAIKAN: guard global.conn
+// ✅ guard global.conn
 try {
     global.conn = await Connection.conn
     if (!global.conn) {
@@ -97,9 +97,13 @@ if (opts['server']) (await import('./server.js')).default(global.conn, PORT)
 
 async function _quickTest() {
     var test = await Promise.all([
-        spawn('ffmpeg'), spawn('ffprobe'),
+        spawn('ffmpeg', ['-version']),
+        spawn('ffprobe', ['-version']),
         spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-filter_complex', 'color', '-frames:v', '1', '-f', 'webp', '-']),
-        spawn('convert'), spawn('magick'), spawn('gm'), spawn('find', ['--version'])
+        spawn('convert', ['-version']),
+        spawn('magick', ['-version']),
+        spawn('gm', ['-version']),
+        spawn('find', ['--version'])
     ].map(p => Promise.race([
         new Promise(resolve => p.on('close', code => resolve(code !== 127))),
         new Promise(resolve => p.on('error', _ => resolve(false)))
@@ -110,5 +114,6 @@ async function _quickTest() {
     if (!ffmpeg) (global.conn?.logger || console).warn('Install ffmpeg untuk video')
     if (ffmpeg && !ffmpegWebp) (global.conn?.logger || console).warn('Install libwebp untuk stiker animasi')
 }
-setInterval(async () => console.log(await clearTmp()), 180000)
+
+// ✅ Hapus duplikat setInterval clearTmp — sudah ditangani di atas
 _quickTest().then(() => (global.conn?.logger?.info || console.log)('Quick Test Done')).catch(console.error)
