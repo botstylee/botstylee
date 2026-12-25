@@ -40,7 +40,7 @@ function findParticipant(meta, jid) {
         if (p.id === jid || p.lid === jid || p.jid === jid || p.phoneNumber === jid) return true
         if (norm && (normalizeJid(p.id) === norm || normalizeJid(p.lid || '') === norm || normalizeJid(p.jid || '') === norm || normalizeJid(p.phoneNumber || '') === norm)) return true
         var pnum = getNumber(p.id || p.lid || p.phoneNumber || '')
-        return !!(num && pnum === num)
+        return !!(num && pnum && pnum === num)
     }) || null
 }
 
@@ -68,25 +68,44 @@ async function getOwnGroupCode(conn, chat) {
     } catch (e) { return null }
 }
 
-var delay = ms => new Promise(r => setTimeout(r, ms))
+function delay(ms) {
+    return new Promise(r => setTimeout(r, ms))
+}
 
 // ── Handler utama ──
-handler.before = async function(m, { conn, isAdmin, isBotAdmin, isOwner, participants, groupMetadata }) {
+handler.before = async function(m, extra) {
     try {
-        if (m.isBaileys && m.fromMe) return true
+        var conn = extra?.conn || this
+        var isAdmin = extra?.isAdmin
+        var isBotAdmin = extra?.isBotAdmin
+        var isOwner = extra?.isOwner
+        var participants = extra?.participants
+        var groupMetadata = extra?.groupMetadata
+
+        if (!m) return true
+        if (m.fromMe) return true
         if (!m.isGroup) return false
 
-        var chat = db.data.chats[m.chat] || {}
+        // ── 0. Ambil chat config ──
+        if (!db?.data?.chats) return true
+        var chat = db.data.chats[m.chat]
+        if (!chat) {
+            // Coba fallback: cari berdasarkan remoteJid
+            var rj = m.key?.remoteJid
+            if (rj && rj !== m.chat) chat = db.data.chats[rj]
+        }
+        if (!chat) return true
         if (!chat.antiLink) return true
         if (chat.isBanned) return true
 
-        // ── 0. Deteksi link grup di teks pesan ──
+        // ── 1. Deteksi link grup di teks pesan ──
         var text = m.text || ''
+        linkRegex.lastIndex = 0
         var found = text.match(linkRegex)
         linkRegex.lastIndex = 0
         if (!found || !found.length) return true
 
-        // ── 1. Ambil metadata grup ──
+        // ── 2. Ambil metadata grup ──
         var meta = groupMetadata
         if (!meta?.participants) {
             try { meta = await conn.groupMetadata(m.chat) } catch (e) { meta = null }
@@ -96,15 +115,17 @@ handler.before = async function(m, { conn, isAdmin, isBotAdmin, isOwner, partici
             return true
         }
 
-        // ── 2. Resolve pengirim dari metadata ──
+        // ── 3. Resolve pengirim dari metadata ──
         var rawSender = m.key?.participant || m.key?.participantAlt || m.sender || ''
         var senderP = findParticipant(meta, rawSender)
         if (!senderP && m.key?.participantAlt) senderP = findParticipant(meta, m.key.participantAlt)
+        if (!senderP && m.sender) senderP = findParticipant(meta, m.sender)
 
-        var kickJid = senderP?.id || null
+        var kickJid = senderP?.id || senderP?.lid || senderP?.phoneNumber || null
         var senderNum = getNumber(kickJid || rawSender)
+        var senderDisplay = senderP?.id || rawSender
 
-        // ── 3. Cek enabler masih admin ──
+        // ── 4. Cek enabler masih admin ──
         if (chat.antiLink_enabledBy) {
             var enabler = findParticipant(meta, chat.antiLink_enabledBy)
             var enablerIsAdmin = enabler?.admin === 'admin' || enabler?.admin === 'superadmin'
@@ -115,19 +136,19 @@ handler.before = async function(m, { conn, isAdmin, isBotAdmin, isOwner, partici
             }
         }
 
-        // ── 4. Kebal: admin, owner, bot sendiri ──
-        var senderIsAdmin = senderP?.admin === 'admin' || senderP?.admin === 'superadmin' || isAdmin
+        // ── 5. Kebal: admin, owner, bot sendiri ──
+        var senderIsAdmin = senderP?.admin === 'admin' || senderP?.admin === 'superadmin' || isAdmin === true
         var botId = conn.user?.id || conn.user?.jid || ''
         var botP = findParticipant(meta, botId)
-        var botIsAdmin = botP?.admin === 'admin' || botP?.admin === 'superadmin' || isBotAdmin
+        var botIsAdmin = botP?.admin === 'admin' || botP?.admin === 'superadmin' || isBotAdmin === true
 
-        if (senderIsAdmin || isOwnerJid(kickJid || rawSender) || (kickJid && normalizeJid(kickJid) === normalizeJid(botId))) {
+        var isBotSender = kickJid && botId && normalizeJid(kickJid) === normalizeJid(botId)
+        if (senderIsAdmin || isOwnerJid(kickJid || rawSender) || isBotSender) {
             console.log('[antilink] Pengirim admin/owner/bot — diabaikan')
             return true
         }
 
-        // ── 5. Cek apakah semua link adalah link grup SENDIRI ──
-        // Jika semua link yang ditemukan adalah link grup ini → DIAM TOTAL
+        // ── 6. Cek apakah semua link adalah link grup SENDIRI ──
         var ownCode = await getOwnGroupCode(conn, m.chat)
         if (ownCode) {
             var allOwn = found.every(u => u.includes('/' + ownCode))
@@ -137,7 +158,7 @@ handler.before = async function(m, { conn, isAdmin, isBotAdmin, isOwner, partici
             }
         }
 
-        // ── 6. Bot HARUS admin untuk hapus & kick ──
+        // ── 7. Bot HARUS admin untuk hapus & kick ──
         if (!botIsAdmin) {
             console.log('[antilink] Bot bukan admin — tidak bisa hapus/kick')
             var nowNB = Date.now()
@@ -152,7 +173,7 @@ handler.before = async function(m, { conn, isAdmin, isBotAdmin, isOwner, partici
             return true
         }
 
-        // ── 7. HAPUS PESAN LINK ──
+        // ── 8. HAPUS PESAN LINK ──
         var deleted = false
         try {
             await conn.sendMessage(m.chat, { delete: m.key })
@@ -162,7 +183,7 @@ handler.before = async function(m, { conn, isAdmin, isBotAdmin, isOwner, partici
             console.error('[antilink] Gagal hapus:', e?.message || e)
         }
 
-        // ── 8. KICK PENGIRIM (dengan verifikasi) ──
+        // ── 9. KICK PENGIRIM (dengan verifikasi) ──
         var kicked = false
         if (kickJid) {
             await delay(KICK_DELAY_MS)
@@ -187,7 +208,7 @@ handler.before = async function(m, { conn, isAdmin, isBotAdmin, isOwner, partici
             }
         }
 
-        // ── 9. NOTIFIKASI (cooldown per chat) ──
+        // ── 10. NOTIFIKASI (cooldown per chat) ──
         var now = Date.now()
         if (!lastNotif.has(m.chat) || (now - lastNotif.get(m.chat)) > NOTIF_COOLDOWN) {
             lastNotif.set(m.chat, now)
@@ -199,7 +220,7 @@ handler.before = async function(m, { conn, isAdmin, isBotAdmin, isOwner, partici
                 `👢 *Kick:* ${kicked ? 'Berhasil ✅' : 'Gagal ❌'}\n\n` +
                 `_Fitur keamanan oleh Benniismael_`
             var mentions = []
-            if (kickJid) mentions.push(kickJid)
+            if (senderDisplay) mentions.push(senderDisplay)
             try {
                 await conn.sendMessage(m.chat, { text: notif, mentions })
             } catch (e) {
