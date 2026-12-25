@@ -1,8 +1,17 @@
-// Tag semua member
 var handler = async (m, { conn, args, participants }) => {
     var text = args.join` ` || "halo"
-    var users = participants.map(u => u.id).filter(Boolean)
-    conn.reply(m.chat, '*「 TAG ALL 」*\n' + 'Message:' + `*${text}*` + '\n\n❖ ' + users.map(v => '@' + v.replace(/@.+/, '')).join`\n❖ `, null, {
+    // ✅ PERBAIKAN: ambil JID dari semua field
+    var users = participants
+        .map(u => u.id || u.lid || u.phoneNumber || u.jid)
+        .filter(Boolean)
+    users = [...new Set(users)]
+
+    var list = users.map(v => {
+        var num = String(v).split('@')[0].split(':')[0].replace(/\D/g, '')
+        return '@' + num
+    }).join('\n❖ ')
+
+    conn.reply(m.chat, '*「 TAG ALL 」*\n' + 'Message:' + `*${text}*` + '\n\n❖ ' + list, null, {
         mentions: users
     })
 }
