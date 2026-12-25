@@ -1,8 +1,7 @@
-// Toggle reminder grup
 var handler = async (m, { conn, text, usedPrefix, command }) => {
     if (!text) {
         await conn.sendPresenceUpdate('composing', m.chat)
-        return conn.reply(m.chat, `*Format salah! Contoh :*\n\n	*○ ${usedPrefix + command} on*\n	*○ ${usedPrefix + command} off*`, m)
+        return conn.reply(m.chat, `*Format salah! Contoh :*\n\n\t*○ ${usedPrefix + command} on*\n\t*○ ${usedPrefix + command} off*`, m)
     }
     if (!db.data.chats[m.chat]) db.data.chats[m.chat] = {}
     switch (text) {
@@ -20,7 +19,7 @@ var handler = async (m, { conn, text, usedPrefix, command }) => {
             break
         default:
             await conn.sendPresenceUpdate('composing', m.chat)
-            conn.reply(m.chat, `*Format salah! Contoh :*\n\n	*○ ${usedPrefix + command} on*\n	*○ ${usedPrefix + command} off*`, m)
+            conn.reply(m.chat, `*Format salah! Contoh :*\n\n\t*○ ${usedPrefix + command} on*\n\t*○ ${usedPrefix + command} off*`, m)
             break
     }
 }
