@@ -1,17 +1,21 @@
-// Promote member jadi admin
 var handler = async (m, { conn, participants = [] }) => {
     function getNumber(jid) {
         if (!jid) return ''
         return String(jid).split('@')[0].split(':')[0].replace(/\D/g, '')
     }
+    // ✅ PERBAIKAN: cek semua field + cocokkan nomor
     function findParticipant(meta, jid) {
         if (!jid || !meta?.participants) return null
         var num = getNumber(jid)
-        return meta.participants.find(p =>
-            getNumber(p.id) === num ||
-            (p.lid && getNumber(p.lid) === num) ||
-            (p.phoneNumber && getNumber(p.phoneNumber) === num)
-        ) || null
+        if (!num) return null
+        return meta.participants.find(p => {
+            if (!p) return false
+            if (getNumber(p.id) === num) return true
+            if (p.lid && getNumber(p.lid) === num) return true
+            if (p.phoneNumber && getNumber(p.phoneNumber) === num) return true
+            if (p.jid && getNumber(p.jid) === num) return true
+            return false
+        }) || null
     }
     function isAdmin(p) {
         return p?.admin === 'admin' || p?.admin === 'superadmin'
@@ -20,11 +24,12 @@ var handler = async (m, { conn, participants = [] }) => {
     var meta = await conn.groupMetadata(m.chat).catch(() => null)
     if (!meta) return m.reply('❌ Gagal mengambil metadata grup.')
 
-    var botJid = conn.user?.jid || conn.user?.id || ''
-    var botNum = getNumber(botJid)
-    var botParticipant = findParticipant(meta, botJid)
+    // ✅ PERBAIKAN: cek bot admin pakai SEMUA id bot
+    var botIds = [conn.user?.jid, conn.user?.id, conn.user?.lid].filter(Boolean)
+    var botParticipant = botIds.map(id => findParticipant(meta, id)).find(Boolean)
     if (!isAdmin(botParticipant)) return m.reply('*Bot bukan admin!*')
 
+    var botNum = getNumber(botIds[0] || '')
     var targets = (m.mentionedJid || []).filter(jid => getNumber(jid) !== botNum)
     if (!targets.length) return m.reply('*Format salah!* Tag member yang ingin dipromosikan.\n\nContoh: `.promote @member`')
 
@@ -47,7 +52,9 @@ var handler = async (m, { conn, participants = [] }) => {
         }
 
         try {
-            await conn.groupParticipantsUpdate(m.chat, [participant.id], 'promote')
+            // ✅ PERBAIKAN: pakai participant.id (LID atau PN) yang benar
+            var targetJid = participant.id || participant.phoneNumber || participant.lid
+            await conn.groupParticipantsUpdate(m.chat, [targetJid], 'promote')
             results.push(`@${getNumber(displayJid)} berhasil dipromosikan jadi admin.`)
         } catch (error) {
             console.error('[promote]', error)
